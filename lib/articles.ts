@@ -16,6 +16,18 @@ export function toArticleIndex(articles: Record<string, ArticleData>): ArticleMe
     .sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
 }
 
+/**
+ * The `count` articles after `slug` in the index, wrapping around. Every article is linked
+ * from exactly `count` others, so internal link equity is spread evenly instead of all
+ * pages pointing at the newest few.
+ */
+export function relatedArticles(index: ArticleMeta[], slug: string, count = 3): ArticleMeta[] {
+  const i = index.findIndex(a => a.slug === slug);
+  if (i === -1) return index.slice(0, count);
+  const n = Math.min(count, index.length - 1);
+  return Array.from({ length: n }, (_, k) => index[(i + 1 + k) % index.length]);
+}
+
 export function articlePath(kind: ArticleKind, slug: string): string {
   return kind === 'bpm' ? `/bpm/articles/${slug}` : `/articles/${slug}`;
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import BackButton from '@/components/BackButton';
-import { articlePath, toArticleIndex, type ArticleData, type ArticleKind } from '@/lib/articles';
+import { articlePath, relatedArticles, toArticleIndex, type ArticleData, type ArticleKind } from '@/lib/articles';
 import { PITCH_ARTICLES } from '@/lib/pitch-articles';
 import { BPM_ARTICLES } from '@/lib/bpm-articles';
 
@@ -88,7 +88,7 @@ export function articleMetadata(kind: ArticleKind, slug: string): Metadata {
 export default function ArticlePage({ kind, slug, article }: { kind: ArticleKind; slug: string; article: ArticleData }) {
   const c = CONFIG[kind];
   const url = `${SITE}${articlePath(kind, slug)}`;
-  const related = toArticleIndex(c.articles as Record<string, ArticleData>).filter(a => a.slug !== slug).slice(0, 3);
+  const related = relatedArticles(toArticleIndex(c.articles as Record<string, ArticleData>), slug);
 
   return (
     <main className="min-h-screen w-full flex flex-col items-center p-8 z-10 relative">
@@ -181,9 +181,16 @@ export default function ArticlePage({ kind, slug, article }: { kind: ArticleKind
                   </Link>
                 ))}
               </div>
-              <Link href={c.backHref} className="inline-block mt-6 text-text-muted hover:text-white text-xs uppercase tracking-widest transition-colors">
-                All {c.section} →
-              </Link>
+              <div className="flex flex-wrap gap-x-6 gap-y-2 mt-6">
+                <Link href={c.backHref} className="text-text-muted hover:text-white text-xs uppercase tracking-widest transition-colors">
+                  All {c.section} →
+                </Link>
+                {kind === 'bpm' && (
+                  <Link href="/tools/tap-tempo" className="text-text-muted hover:text-white text-xs uppercase tracking-widest transition-colors">
+                    Free Tap Tempo Tool →
+                  </Link>
+                )}
+              </div>
             </nav>
           )}
         </div>

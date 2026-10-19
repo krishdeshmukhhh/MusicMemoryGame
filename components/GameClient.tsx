@@ -991,6 +991,16 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
                 >
                   Undo
                 </button>
+                {/* Endless only: quitting a daily would let a player preview the puzzle and restart. */}
+                {playMode === 'endless' && (
+                  <button
+                    onClick={backToMenu}
+                    disabled={playerSequence.length === NOTES_PER_ROUND}
+                    className="text-text-muted hover:text-white disabled:opacity-30 disabled:hover:text-text-muted text-sm tracking-widest uppercase"
+                  >
+                    Quit
+                  </button>
+                )}
               </div>
             </div>
             <div className="w-full">
@@ -1141,6 +1151,14 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
           >
             Scoring
           </a>
+          {homeView.startsWith('bpm') && (
+            <>
+              <div className="w-px h-3 bg-white/10" />
+              <a href="/tools/tap-tempo" className="text-text-muted hover:text-white transition-colors text-[10px] sm:text-xs tracking-widest uppercase">
+                Tap Tempo
+              </a>
+            </>
+          )}
           <div className="w-px h-4 bg-white/10" />
           <div className="flex items-center gap-3">
             <span className="text-text-muted text-[10px] sm:text-xs tracking-widest uppercase hidden sm:inline mr-2">By Krish</span>

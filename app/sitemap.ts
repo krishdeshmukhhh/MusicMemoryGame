@@ -5,16 +5,22 @@ import { articlePath, type ArticleKind } from '@/lib/articles';
 import type { ArticleData } from '@/lib/pitch-articles';
 
 const SITE = 'https://pitchd.net';
+// Bump when the game pages, scoring guides or tools change meaningfully. A `lastmod` that is
+// always "now" teaches Google to ignore it.
+const PAGES_UPDATED = new Date('2026-10-19');
+
+const newest = (all: Record<string, ArticleData>) =>
+  new Date(Object.values(all).reduce((max, a) => (a.date > max ? a.date : max), ''));
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const now = new Date();
   const staticRoutes: MetadataRoute.Sitemap = [
-    { url: SITE,                     lastModified: now, changeFrequency: 'daily',   priority: 1   },
-    { url: `${SITE}/bpm`,            lastModified: now, changeFrequency: 'daily',   priority: 0.9 },
-    { url: `${SITE}/articles`,       lastModified: now, changeFrequency: 'weekly',  priority: 0.8 },
-    { url: `${SITE}/bpm/articles`,   lastModified: now, changeFrequency: 'weekly',  priority: 0.7 },
-    { url: `${SITE}/scoring`,        lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
-    { url: `${SITE}/bpm/scoring`,    lastModified: now, changeFrequency: 'monthly', priority: 0.6 },
+    { url: SITE,                        lastModified: PAGES_UPDATED,          changeFrequency: 'daily',   priority: 1   },
+    { url: `${SITE}/bpm`,               lastModified: PAGES_UPDATED,          changeFrequency: 'daily',   priority: 0.9 },
+    { url: `${SITE}/tools/tap-tempo`,   lastModified: PAGES_UPDATED,          changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${SITE}/articles`,          lastModified: newest(PITCH_ARTICLES), changeFrequency: 'weekly',  priority: 0.8 },
+    { url: `${SITE}/bpm/articles`,      lastModified: newest(BPM_ARTICLES),   changeFrequency: 'weekly',  priority: 0.7 },
+    { url: `${SITE}/scoring`,           lastModified: PAGES_UPDATED,          changeFrequency: 'monthly', priority: 0.7 },
+    { url: `${SITE}/bpm/scoring`,       lastModified: PAGES_UPDATED,          changeFrequency: 'monthly', priority: 0.6 },
   ];
 
   const articles = (kind: ArticleKind, all: Record<string, ArticleData>, priority: number): MetadataRoute.Sitemap =>

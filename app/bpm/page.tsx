@@ -103,6 +103,7 @@ export default function BpmPage() {
         <nav>
           <Link href="/bpm/scoring">BPM Scoring Guide</Link>
           <Link href="/bpm/articles">Rhythm &amp; BPM Training Articles</Link>
+          <Link href="/tools/tap-tempo">Tap Tempo BPM Counter</Link>
           <Link href="/">Pitch Game</Link>
         </nav>
       </div>

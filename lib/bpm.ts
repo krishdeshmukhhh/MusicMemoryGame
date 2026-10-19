@@ -48,3 +48,49 @@ export function bpmFromTaps(taps: number[]): number | null {
   if (avg <= 0) return null;
   return Math.max(SLIDER_MIN, Math.min(SLIDER_MAX, Math.round(60000 / avg)));
 }
+
+// ── Tap tempo tool (/tools/tap-tempo) ───────────────────────────────────────
+
+/** A gap longer than this starts a new measurement. */
+export const TAP_RESET_MS = 2000;
+
+/** True when a tap at `now` should start a new measurement instead of extending `taps`. */
+export function tapTempoReset(taps: number[], now: number): boolean {
+  return taps.length > 0 && now - taps[taps.length - 1] > TAP_RESET_MS;
+}
+
+/** Tempo of the most recent `window` taps (ms timestamps), unclamped, to 1 decimal. Null until 2 taps. */
+export function tempoFromTaps(taps: number[], window = 16): number | null {
+  const recent = taps.slice(-window);
+  if (recent.length < 2) return null;
+  const avg = (recent[recent.length - 1] - recent[0]) / (recent.length - 1);
+  if (avg <= 0) return null;
+  return Math.round(600000 / avg) / 10;
+}
+
+const TEMPO_MARKINGS: [number, string][] = [
+  [40, 'Grave'], [66, 'Largo'], [76, 'Adagio'], [108, 'Andante'],
+  [120, 'Moderato'], [156, 'Allegro'], [176, 'Vivace'], [200, 'Presto'],
+];
+
+/** Classical tempo marking for a BPM (approximate; the traditional ranges overlap). */
+export function tempoMarking(bpm: number): string {
+  return TEMPO_MARKINGS.find(([max]) => bpm < max)?.[1] ?? 'Prestissimo';
+}
+
+/** Note lengths in ms at a tempo, for setting delay and reverb times. */
+export function noteLengthsMs(bpm: number) {
+  const quarter = 60000 / bpm;
+  const r = (n: number) => Math.round(n * 10) / 10;
+  return [
+    { label: '1/1',  ms: r(quarter * 4) },
+    { label: '1/2',  ms: r(quarter * 2) },
+    { label: '1/4',  ms: r(quarter) },
+    { label: '1/8',  ms: r(quarter / 2) },
+    { label: '1/16', ms: r(quarter / 4) },
+    { label: '1/4 dotted',  ms: r(quarter * 1.5) },
+    { label: '1/8 dotted',  ms: r(quarter * 0.75) },
+    { label: '1/4 triplet', ms: r(quarter * 2 / 3) },
+    { label: '1/8 triplet', ms: r(quarter / 3) },
+  ];
+}

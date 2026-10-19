@@ -9,9 +9,13 @@ npm run dev      # Start dev server (Turbopack)
 npm run build    # Production build
 npm run lint     # ESLint (must stay at 0 problems)
 npm test         # Vitest unit tests (tests/*.test.ts)
+npx vitest run tests/seed.test.ts        # Single test file
+npx vitest run -t "scoreNote"            # Tests matching a name
 ```
 
-Tests cover the pure logic in `lib/` (scoring, daily determinism, dates/streaks, share encoding, server-side validation, article data). Keep game rules in `lib/` so they stay testable; components and hooks import from there.
+Vitest runs in the `node` environment (no DOM) and resolves the `@/` import alias to the repo root, the same as `tsconfig.json`. Tests cover the pure logic in `lib/` (scoring, daily determinism, dates/streaks, share encoding, server-side validation, article data). Keep game rules in `lib/` so they stay testable; components and hooks import from there.
+
+`IMPROVEMENTS.md` records what the last growth/engineering pass shipped, the steps still needed at deploy, and a ranked backlog of next moves. Check it before you start larger feature work.
 
 ## Environment Variables
 
@@ -117,10 +121,12 @@ All routes are under `app/api/`. They use the Supabase service role key via `get
 `lib/share.ts` builds Wordle-style share text (`pitchd #188 — 38.50/50` + emoji grid + link) and `/share?…` URLs. The grid is a compact code string (pitch: one of `g/b/y/r` per note, rows joined by `-`; BPM: one of `g/y/o/n/r` per round). `shareResult()` uses the native share sheet on touch devices and the clipboard elsewhere. `/share` renders a real "can you beat it?" landing page (noindex); never turn it back into a redirect, or link-preview crawlers lose the result card.
 
 ### Analytics
-Vercel Analytics custom events via `track()`: `game_start`, `game_complete`, `score_submit`, `share`, `article_open`.
+Vercel Analytics custom events via `track()`: `game_start`, `game_complete`, `score_submit`, `share`, `article_open`, `tool_use`.
 
 ### SEO
 Page `title`s must NOT include `| pitchd.`; the root layout template appends it. Every indexable page sets `alternates.canonical`.
+
+`/tools/tap-tempo` is a standalone server page (not part of `GameShell`) with a client `TapTempo` component; its pure logic (`tempoFromTaps`, `tempoMarking`, `noteLengthsMs`) lives in `lib/bpm.ts`. New tool pages follow that pattern and are added to `app/sitemap.ts` by hand. The sitemap's `lastModified` is a fixed `PAGES_UPDATED` date (never `new Date()`); bump it when game/scoring/tool pages change. Related-article links come from `relatedArticles()`, a ring that links every article from exactly 3 others.
 
 ### Styling conventions
 Tailwind v4 with `@theme` CSS variables defined in `app/globals.css`. Use semantic tokens (`bg-bg`, `bg-surface`, `bg-surface-2`, `text-text-muted`, `text-text-faint`, `border-border`) rather than raw Tailwind colours. Pitch accent = purple; BPM accent = orange. Display font = `font-display` (Zodiak); body = Satoshi (default).

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { scoreGuess, getDifficulty, bpmFromTaps, ALL_BPMS, SLIDER_MIN, SLIDER_MAX } from '@/lib/bpm';
+import { scoreGuess, getDifficulty, bpmFromTaps, tempoFromTaps, tapTempoReset, tempoMarking, noteLengthsMs, ALL_BPMS, SLIDER_MIN, SLIDER_MAX } from '@/lib/bpm';
 
 describe('scoreGuess', () => {
   it('hits the clean tier boundaries at 100 BPM', () => {
@@ -48,5 +48,43 @@ describe('bpmFromTaps', () => {
   it('clamps to the slider range', () => {
     expect(bpmFromTaps([0, 5000])).toBe(SLIDER_MIN);
     expect(bpmFromTaps([0, 50])).toBe(SLIDER_MAX);
+  });
+});
+
+describe('tap tempo tool', () => {
+  const taps = (bpm: number, n: number, start = 1000) => Array.from({ length: n }, (_, i) => start + (i * 60000) / bpm);
+
+  it('measures tempo without clamping to the game slider', () => {
+    expect(tempoFromTaps([0])).toBeNull();
+    expect(tempoFromTaps(taps(120, 8))).toBe(120);
+    expect(tempoFromTaps(taps(240, 8))).toBe(240);
+    expect(tempoFromTaps(taps(30, 4))).toBe(30);
+    expect(tempoFromTaps([0, 0])).toBeNull();
+  });
+
+  it('only averages the most recent taps, so tempo changes show up', () => {
+    const t = [...taps(60, 10, 0), ...taps(120, 9, 9000 + 500).slice(0)];
+    expect(tempoFromTaps(t, 8)).toBe(120);
+  });
+
+  it('starts a new measurement after a 2 second pause', () => {
+    expect(tapTempoReset([], 5000)).toBe(false);
+    expect(tapTempoReset([1000], 2999)).toBe(false);
+    expect(tapTempoReset([1000], 3001)).toBe(true);
+  });
+
+  it('names tempo markings', () => {
+    expect(tempoMarking(30)).toBe('Grave');
+    expect(tempoMarking(72)).toBe('Adagio');
+    expect(tempoMarking(120)).toBe('Allegro');
+    expect(tempoMarking(220)).toBe('Prestissimo');
+  });
+
+  it('converts tempo to note lengths', () => {
+    const l = Object.fromEntries(noteLengthsMs(120).map(n => [n.label, n.ms]));
+    expect(l['1/4']).toBe(500);
+    expect(l['1/8']).toBe(250);
+    expect(l['1/4 dotted']).toBe(750);
+    expect(l['1/8 triplet']).toBe(166.7);
   });
 });

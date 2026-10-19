@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toArticleIndex, articlePath } from '@/lib/articles';
+import { toArticleIndex, articlePath, relatedArticles } from '@/lib/articles';
 import { PITCH_ARTICLES } from '@/lib/pitch-articles';
 import { BPM_ARTICLES } from '@/lib/bpm-articles';
 import { isDateString } from '@/lib/daily';
@@ -42,4 +42,24 @@ describe.each([
 it('no slug collides across the two article sets', () => {
   const pitch = new Set(Object.keys(PITCH_ARTICLES));
   expect(Object.keys(BPM_ARTICLES).filter(s => pitch.has(s))).toEqual([]);
+});
+
+describe('relatedArticles', () => {
+  const index = toArticleIndex(PITCH_ARTICLES);
+
+  it('never links an article to itself and wraps around', () => {
+    for (const a of index) {
+      const related = relatedArticles(index, a.slug);
+      expect(related).toHaveLength(3);
+      expect(related.map(r => r.slug)).not.toContain(a.slug);
+    }
+    expect(relatedArticles(index, index[index.length - 1].slug)[0]).toEqual(index[0]);
+  });
+
+  it('links every article from exactly 3 others', () => {
+    const inbound = new Map<string, number>();
+    for (const a of index) for (const r of relatedArticles(index, a.slug)) inbound.set(r.slug, (inbound.get(r.slug) ?? 0) + 1);
+    expect(inbound.size).toBe(index.length);
+    for (const n of inbound.values()) expect(n).toBe(3);
+  });
 });

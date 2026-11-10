@@ -1,9 +1,14 @@
 import { NextResponse } from 'next/server';
 import { getSupabase } from '@/lib/supabase';
+import { clientKey, createRateLimiter } from '@/lib/rate-limit';
 import { sanitizeDeviceId, sanitizePitchScore } from '@/lib/validate';
+
+// Generous for real play (a game takes over a minute); stops scripted counter inflation.
+const allow = createRateLimiter({ limit: 30, windowMs: 60_000 });
 
 // Logs every completed pitch game (daily and endless) for the global play count.
 export async function POST(req: Request) {
+  if (!allow(clientKey(req))) return NextResponse.json({ ok: false }, { status: 429 });
   try {
     const body = await req.json();
     const device_id = sanitizeDeviceId(body.device_id);

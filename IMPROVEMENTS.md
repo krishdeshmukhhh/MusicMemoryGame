@@ -1,6 +1,36 @@
 # pitchd. — Growth & Engineering Improvements
 
-_Last updated: 2026-10-02_
+_Last updated: 2026-11-09_
+
+## 0. Overhaul pass (2026-11-09, branch `overhaul`)
+
+**Bugs fixed**
+- **Cmd/Ctrl/Alt shortcuts entered piano notes.** Cmd+S played D4 and counted it as an answer. Modified keys are now ignored.
+- **The reveal disagreed with the score.** An octave (2.0 pts) or a 5th (1.5 pts) lit the key red, because the colour used "≤2 semitones" while the score and share grid used `gradeNote()`. The reveal now uses `gradeNote()`, with a white target marker and green/blue/yellow/red per grade, plus a live per-note grade strip.
+- **BPM daily across midnight.** The pitch daily locked its date at start but BPM didn't, so a BPM game crossing midnight recorded against the wrong day. It is now locked.
+- **Quitting left timers running.** `playSequence()` timeouts couldn't be cancelled. They now are, along with every pitch-game timer.
+- Toast IDs could collide (`Date.now()`); side effects ran inside a React state updater; BPM history state could grow past the 100 that are stored.
+
+**New features**
+- **Challenge a friend** (backlog ★★★): every Endless/Practice game is seeded, so its share link starts the *same* game for the recipient, with a head-to-head verdict ("You won by 2.70 · friend 38.50").
+- **First-run "How to play"** (backlog ★★): three steps, shown on the first press of Start (not on page load), and reopenable from "?".
+- **New SEO tool pages** (backlog ★★★): `/tools` (index), `/tools/perfect-pitch-test`, `/tools/metronome` (time signatures, accent, presets, tap, keyboard control). They share a `ToolPage` layout with WebApplication, FAQPage and BreadcrumbList JSON-LD, and are in the sitemap. The footer links to `/tools`.
+- Leaderboard shows your score today; stats show your average; article loading has a skeleton and a fallback link if the body fails to load.
+
+**Engineering**
+- `GameClient.tsx` went from 1,190 lines to about 390. The game flow moved into `usePitchGame`; views are in `components/views/*`; shared primitives (`SegmentedToggle`, `StatTile`, `ScoreHistory`, buttons) are in `components/ui.tsx`. The routing table moved to `lib/views.ts`.
+- One `ClickScheduler` (`lib/metronome.ts`) drives the BPM game, tap tempo and the metronome. Tempo is read per beat, so dragging the slider no longer restarts the click.
+- **gsap removed** (`lib/anim.ts` uses WAAPI and rAF instead). Initial JS for `/` is **213 KB gz** (was about 228 KB), with more features.
+- `lib/storage.ts`: localStorage helpers that never throw, used everywhere.
+- Accessibility: radio-group toggles, spoken piano key names ("D flat 4"), keyboard-playable keys, one screen-reader announcement per round, a persistent toast live region, and reduced-motion respected for the key bounce.
+- Hardening: per-IP rate limits on the write APIs (429), security headers, no `X-Powered-By`.
+- Tooling: `npm run typecheck`, `npm run check`, GitHub Actions CI (lint, typecheck, test, build), package renamed `pitchd`, and the Vitest config moved to `.mts`. Tests went from 56 to 81.
+
+**Needs you**
+- Merge `overhaul` and deploy. No schema change is required.
+- Watch the new `challenge_open` event and `share` events with `challenge: true`. Challenge share → `challenge_open` → `game_start {challenge: true}` is the new viral funnel.
+- Submit `/tools/*` to Search Console for indexing.
+
 
 This doc has three parts:
 
@@ -81,10 +111,12 @@ Vercel Analytics custom events: `game_start`, `game_complete`, `score_submit`, `
 
 Impact: ★★★ = likely to move weekly users noticeably; ★ = polish. Effort: S < 1 day, M 1–3 days, L > 3 days.
 
-### ★★★ Free tool pages that capture search intent (M)
+### ✅ Shipped 2026-11-09: Free tool pages that capture search intent (M)
+`/tools`, `/tools/perfect-pitch-test` and `/tools/metronome` now exist alongside tap tempo. Original note:
 The articles target informational keywords, but the highest-volume searches in this niche are **tools**: "tap tempo", "bpm counter", "online metronome", "perfect pitch test", "tone generator", "interval trainer". Build `/tools/tap-tempo`, `/tools/metronome` and `/tools/perfect-pitch-test`, each a small, fast, server-rendered page with the tool above the fold and a "Now test yourself → play today's bpm." CTA. You already have the audio engines (`useBpmGame` click scheduler, Tone synth). This is the single biggest SEO lever available.
 
-### ★★★ "Challenge a friend" seeded games (S–M)
+### ✅ Shipped 2026-11-09: "Challenge a friend" seeded games (S–M)
+Shipped for both games. Original note:
 Endless games are random, so a friend can't play the same one. Add `?seed=abc123` to share links for endless and practice games (the PRNG already takes string seeds) so the recipient plays **the identical sequence** and sees "You 41.20 vs Sam 38.50". Head-to-head is the strongest viral mechanic after a daily puzzle.
 
 ### ★★★ Distribution (S each, ongoing)
@@ -104,7 +136,8 @@ Every past puzzle is already deterministic. `/archive/2026-09-14` gives new play
 ### ★★ BPM leaderboard with verification (S–M)
 The BPM daily is deterministic too, so the server can verify the 5 guesses exactly as it now verifies pitch notes. Add initials on the BPM final screen and a "Today's top 10" view. Right now BPM has no competitive hook.
 
-### ★★ First-visit onboarding (S)
+### ✅ Shipped 2026-11-09: First-visit onboarding (S)
+Shown on the first press of Start, not on page load. Original note:
 New visitors get two paragraphs of text. A 3-step overlay (Listen → Play it back → Score), or a 5-second auto-playing demo of the reveal, would lift start rate. Measure it with `game_start / pageviews`.
 
 ### ★★ Make the hidden SEO content visible (S)
@@ -127,13 +160,13 @@ Each mode gets its own landing page and daily.
 Green/yellow/red is hard to read with deuteranopia. Add a high-contrast palette toggle (Wordle does) and apply it to the result dots, share emoji and OG card.
 
 ### ★ Smaller polish
-- **Mid-game quit**: there's no way to abandon a round except reloading.
-- **Entry animations are no-ops.** The `animate-in fade-in zoom-in-95` classes come from `tw-animate-css`, which isn't installed. Install it, or delete the classes.
-- **gsap** is used only for the piano bounce, score count-up and particle parallax. Swapping to CSS/WAAPI would cut about 25 KB gz.
+- ~~**Mid-game quit**~~: Endless has Quit, and it now also cancels pending audio and timers. The Daily deliberately has no quit.
+- ~~**Entry animations are no-ops**~~: this was stale; `tw-animate-css` is installed and imported in `globals.css`.
+- ~~**gsap**~~: removed (2026-11-09); replaced by `lib/anim.ts`.
 - **Streak freeze** (one missed day per week forgiven) to reduce churn after a missed day.
 - **Show the player's own rank** on the leaderboard, even when outside the top 10.
 - **Stats baseline**: `/api/stats` adds +1000/+500 to the global counters. Once real numbers pass these, drop the offset so the "games played worldwide" figure is real.
-- **API rate limiting**: the write endpoints are unauthenticated. Vercel Firewall rate rules or Upstash Ratelimit (about 10 lines) would stop counter-inflation spam.
+- **API rate limiting**: a per-instance in-memory limiter shipped (2026-11-09). For a global guarantee, add Vercel Firewall rate rules or Upstash Ratelimit.
 - **Localization**: Spanish and Portuguese ear-training searches are large and less competitive. The game UI has very little text, so translating the articles is the main cost.
 
 ---

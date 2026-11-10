@@ -2,12 +2,11 @@
 
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
-import gsap from 'gsap';
 
 // Loaded via next/dynamic (ssr: false) so three.js is split out of the main bundle.
 export default function ParticleField({ state }: { state: string }) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const particlesRef = useRef<THREE.InstancedMesh | null>(null);
+  const spinRef = useRef(0);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -53,7 +52,6 @@ export default function ParticleField({ state }: { state: string }) {
       mesh.setMatrixAt(i, dummy.matrix);
     }
     scene.add(mesh);
-    particlesRef.current = mesh;
 
     // Lights
     const spotlight = new THREE.PointLight(0xffcc77, 2.0, 20);
@@ -67,13 +65,11 @@ export default function ParticleField({ state }: { state: string }) {
     rimLight.position.set(-3, 0, -5);
     scene.add(rimLight);
 
-    // Mouse Parallax
-    const camX = gsap.quickTo(camera.position, 'x', { duration: 1.2, ease: 'power2.out' });
-    const camY = gsap.quickTo(camera.position, 'y', { duration: 1.2, ease: 'power2.out' });
-
+    // Mouse parallax: the render loop eases the camera toward this target.
+    const camTarget = { x: 0, y: 0 };
     const onMouseMove = (e: MouseEvent) => {
-      camX((e.clientX / window.innerWidth - 0.5) * 1.5);
-      camY(-(e.clientY / window.innerHeight - 0.5) * 0.8);
+      camTarget.x = (e.clientX / window.innerWidth - 0.5) * 1.5;
+      camTarget.y = -(e.clientY / window.innerHeight - 0.5) * 0.8;
     };
     window.addEventListener('mousemove', onMouseMove);
 
@@ -98,6 +94,14 @@ export default function ParticleField({ state }: { state: string }) {
       mesh.rotation.y += driftSpeed * 0.5;
       mesh.rotation.x += driftSpeed * 0.2;
 
+      // Spend the pending "listen" spin a little each frame (ease-out).
+      const spin = spinRef.current * 0.02;
+      mesh.rotation.y += spin;
+      spinRef.current -= spin;
+
+      camera.position.x += (camTarget.x - camera.position.x) * 0.04;
+      camera.position.y += (camTarget.y - camera.position.y) * 0.04;
+
       renderer.render(scene, camera);
     };
     animate();
@@ -106,26 +110,16 @@ export default function ParticleField({ state }: { state: string }) {
       cancelAnimationFrame(frame);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('resize', onResize);
-      gsap.killTweensOf(camera.position);
-      gsap.killTweensOf(mesh.rotation);
       container.removeChild(renderer.domElement);
       renderer.dispose();
       geometry.dispose();
       material.dispose();
-      particlesRef.current = null;
     };
   }, []);
 
-  // React to game state changes
+  // Swirl the field while a sequence is playing: queue 2 radians of extra rotation.
   useEffect(() => {
-    if (state === 'listen' && particlesRef.current) {
-      // Accelerate particles when listening
-      gsap.to(particlesRef.current.rotation, {
-        y: "+=2",
-        duration: 4,
-        ease: "power2.inOut"
-      });
-    }
+    if (state === 'listen') spinRef.current += 2;
   }, [state]);
 
   return (

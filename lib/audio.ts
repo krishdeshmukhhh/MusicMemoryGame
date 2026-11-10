@@ -64,28 +64,34 @@ class AudioEngine {
     this.synth.triggerAttackRelease(note, duration);
   }
 
-  public playSequence(notes: string[], onUpdate?: (noteIndex: number) => void, onComplete?: () => void) {
+  /**
+   * Play a sequence with per-note UI callbacks. Returns a cancel function that silences
+   * the remaining notes and drops pending callbacks (used when the player quits).
+   */
+  public playSequence(notes: string[], onUpdate?: (noteIndex: number) => void, onComplete?: () => void): () => void {
     const Tone = this.tone;
-    if (!this.synth || !Tone) return;
+    const synth = this.synth;
+    if (!synth || !Tone) {
+      onComplete?.();
+      return () => {};
+    }
 
     const now = Tone.now() + 0.1;
-    const noteGap = 0.5; // Gap in seconds between notes
+    const noteGap = 0.5; // seconds between notes
+    const timers: ReturnType<typeof setTimeout>[] = [];
 
     notes.forEach((note, i) => {
-      const time = now + (i * noteGap);
-
-      // Schedule the audio precisely
-      this.synth!.triggerAttackRelease(note, '8n', time);
-
-      // Schedule UI callbacks using standard Javascript setTimeout
-      // instead of Tone.Draw to prevent background-tab freezing
-      const delayMs = (time - Tone.now()) * 1000;
-      setTimeout(() => onUpdate?.(i), delayMs);
+      const time = now + i * noteGap;
+      synth.triggerAttackRelease(note, '8n', time);
+      // setTimeout rather than Tone.Draw so UI callbacks still fire in background tabs.
+      timers.push(setTimeout(() => onUpdate?.(i), (time - Tone.now()) * 1000));
     });
+    timers.push(setTimeout(() => onComplete?.(), (now + notes.length * noteGap - Tone.now()) * 1000));
 
-    // Schedule completion
-    const finishDelayMs = (now + (notes.length * noteGap) - Tone.now()) * 1000;
-    setTimeout(() => onComplete?.(), finishDelayMs);
+    return () => {
+      timers.forEach(clearTimeout);
+      synth.releaseAll();
+    };
   }
 }
 

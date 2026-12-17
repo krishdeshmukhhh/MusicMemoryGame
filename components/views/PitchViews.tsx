@@ -7,8 +7,10 @@ import ScoreReveal from '@/components/ScoreReveal';
 import NextPuzzleCountdown from '@/components/NextPuzzleCountdown';
 import { shareWithToast } from '@/components/shareAction';
 import {
-  BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT, ChallengeBanner, LiveCount, SecondaryStat, SegmentedToggle,
+  BTN_PRIMARY, BTN_SECONDARY, BTN_TEXT, ChallengeBanner, CloseButton, KeepPlaying, LiveCount, SecondaryStat, SegmentedToggle,
+  type NextAction,
 } from '@/components/ui';
+import { formatPuzzleDate, type ArchiveInvite } from '@/lib/archive';
 import { gradeNote, scoreRound, MAX_GAME_SCORE, NOTES_PER_ROUND, ROUNDS_PER_GAME } from '@/lib/seed';
 import { getPuzzleNumber } from '@/lib/daily';
 import { CELL_COLOR, PITCH_CODES } from '@/lib/share';
@@ -24,14 +26,20 @@ const getFinalQuip = (score: number) => {
 };
 
 // ── Menu ─────────────────────────────────────────────────────────────────
-export function PitchMenu({ game, today, mode, setMode, globalStats, challenge, onStart, onAcceptChallenge, onDismissChallenge, onLeaderboard, onStats, onHelp }: {
+export function PitchMenu({ game, today, mode, setMode, globalStats, challenge, archive, more, onStart, onAcceptChallenge, onDismissChallenge, onAcceptArchive, onDismissArchive, onLeaderboard, onStats, onHelp }: {
   game: PitchGameApi;
   today: string;
   mode: PlayMode;
   setMode: (m: PlayMode) => void;
   globalStats: { games: number; notes: number } | null;
   challenge: Challenge | null;
+  /** A past puzzle offered by a ?puzzle= link (archive page or a friend's share). */
+  archive: ArchiveInvite | null;
+  /** What to play next once today's daily is done. */
+  more: NextAction[];
   onStart: (m: PlayMode) => void;
+  onAcceptArchive: () => void;
+  onDismissArchive: () => void;
   onAcceptChallenge: () => void;
   onDismissChallenge: () => void;
   onLeaderboard: () => void;
@@ -60,6 +68,25 @@ export function PitchMenu({ game, today, mode, setMode, globalStats, challenge, 
 
       {challenge && (
         <ChallengeBanner vs={challenge.vs} accent="purple" onAccept={onAcceptChallenge} onDismiss={onDismissChallenge} />
+      )}
+
+      {archive && !challenge && (
+        <div className="w-full rounded-2xl border border-purple-500/40 bg-purple-500/5 p-5 mb-6 flex flex-col gap-3">
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <span className="text-[10px] uppercase tracking-[0.2em] text-text-muted block mb-1">From the archive</span>
+              <p className="text-white text-sm leading-snug">
+                pitchd #{getPuzzleNumber(archive.date)} · {formatPuzzleDate(archive.date)}
+                {archive.vs !== null && <> · a friend scored <span className="font-display text-lg tabular-nums">{archive.vs.toFixed(2)}</span></>}
+              </p>
+              {game.archiveScores[archive.date] !== undefined && (
+                <p className="text-text-muted text-xs mt-1">Your best: {game.archiveScores[archive.date].toFixed(2)}</p>
+              )}
+            </div>
+            <CloseButton onClick={onDismissArchive} label="Dismiss past puzzle" />
+          </div>
+          <button onClick={onAcceptArchive} className={`${BTN_PRIMARY} w-full py-3 text-xs`}>Play this puzzle</button>
+        </div>
       )}
 
       <p className="text-[#a0a0a0] text-sm leading-relaxed mb-4 font-sans pr-6">
@@ -106,6 +133,10 @@ export function PitchMenu({ game, today, mode, setMode, globalStats, challenge, 
         <button onClick={() => onStart(mode)} className={`${BTN_PRIMARY} w-full py-4 text-sm`}>
           Start {mode === 'daily' ? 'Daily' : 'Game'}
         </button>
+      )}
+
+      {mode === 'daily' && dailyDone && more.length > 0 && (
+        <div className="mt-4"><KeepPlaying actions={more} accent="purple" /></div>
       )}
 
       {(globalStats || best !== null) && (
@@ -189,8 +220,8 @@ export function PlayStage({ game }: { game: PitchGameApi }) {
           >
             Undo
           </button>
-          {/* Endless only: quitting a daily would let a player preview the puzzle and restart. */}
-          {playMode === 'endless' && (
+          {/* Endless and archive only: quitting a daily would let a player preview the puzzle and restart. */}
+          {playMode !== 'daily' && (
             <button
               onClick={quit}
               disabled={full}
@@ -223,10 +254,14 @@ export function RevealStage({ game }: { game: PitchGameApi }) {
 }
 
 // ── Results ──────────────────────────────────────────────────────────────
-export function ResultsStage({ game, challenge, onPlayAgain, onBackToMenu }: {
+export function ResultsStage({ game, challenge, archiveVs, more, onPlayAgain, onBackToMenu }: {
   game: PitchGameApi;
   /** The friend's challenge this game was played against, if any. */
   challenge: Challenge | null;
+  /** A friend's score on this archive puzzle (from a shared ?puzzle= link), if any. */
+  archiveVs: number | null;
+  /** What to play next. */
+  more: NextAction[];
   onPlayAgain: () => void;
   onBackToMenu: () => void;
 }) {
@@ -234,15 +269,16 @@ export function ResultsStage({ game, challenge, onPlayAgain, onBackToMenu }: {
     finalTotal, rounds, playMode, playDate, percentile, seed,
     initials, setInitials, isPosting, isPosted, showError, setShowError, postScore, currentShare,
   } = game;
-  const versus = challenge && challenge.vs !== null && seed === challenge.seed && finalTotal !== null
-    ? compareScores(finalTotal, challenge.vs)
+  const friendScore = playMode === 'archive' ? archiveVs
+    : challenge && seed === challenge.seed ? challenge.vs
     : null;
+  const versus = friendScore !== null && finalTotal !== null ? compareScores(finalTotal, friendScore) : null;
 
   return (
     <div className="relative flex flex-col w-full max-w-lg animate-in fade-in slide-in-from-bottom-8 duration-1000">
       <div className="flex flex-col items-center text-center">
         <h2 className="text-text-muted text-sm tracking-[0.3em] uppercase mb-4 font-sans">
-          {percentile ? `Top ${percentile}% Today` : playMode === 'daily' ? `pitchd #${getPuzzleNumber(playDate)}` : challenge?.seed === seed ? 'Challenge' : 'Endless Practice'}
+          {percentile ? `Top ${percentile}% Today` : playMode === 'daily' ? `pitchd #${getPuzzleNumber(playDate)}` : playMode === 'archive' ? `pitchd #${getPuzzleNumber(playDate)} · Archive` : challenge?.seed === seed ? 'Challenge' : 'Endless Practice'}
         </h2>
         <div className="flex items-baseline justify-center gap-2">
           <span className="text-[5.5rem] sm:text-[7rem] leading-none font-display text-white tracking-tighter tabular-nums">
@@ -252,7 +288,7 @@ export function ResultsStage({ game, challenge, onPlayAgain, onBackToMenu }: {
         </div>
         {versus ? (
           <p className={`tracking-widest uppercase text-xs mt-6 font-bold ${versus.outcome === 'win' ? 'text-green-400' : versus.outcome === 'lose' ? 'text-red-400' : 'text-white'}`}>
-            {versus.outcome === 'win' ? '🏆 ' : ''}{verdictText(versus)} <span className="text-text-muted font-normal">· friend {challenge!.vs!.toFixed(2)}</span>
+            {versus.outcome === 'win' ? '🏆 ' : ''}{verdictText(versus)} <span className="text-text-muted font-normal">· friend {friendScore!.toFixed(2)}</span>
           </p>
         ) : (
           <p className="text-text-muted tracking-widest uppercase text-xs mt-6">{finalTotal !== null ? getFinalQuip(finalTotal) : ''}</p>
@@ -296,7 +332,7 @@ export function ResultsStage({ game, challenge, onPlayAgain, onBackToMenu }: {
         </div>
       ) : (
         <p className="mt-10 text-center text-text-muted text-xs tracking-widest uppercase">
-          Endless scores aren&apos;t ranked. Play the Daily to get on the board.
+          {playMode === 'archive' ? 'Past puzzles aren’t ranked. Today’s Daily is.' : 'Endless scores aren’t ranked. Play the Daily to get on the board.'}
         </p>
       )}
 
@@ -314,7 +350,9 @@ export function ResultsStage({ game, challenge, onPlayAgain, onBackToMenu }: {
 
       {playMode === 'daily' && <div className="mt-6 flex justify-center"><NextPuzzleCountdown /></div>}
 
-      <div className="mt-8 flex flex-col gap-3">
+      <div className="mt-8"><KeepPlaying actions={more} accent="purple" /></div>
+
+      <div className="mt-6 flex flex-col gap-3">
         <button onClick={onPlayAgain} className={`${BTN_TEXT} text-center w-full`}>Play Endless Practice</button>
         <button onClick={onBackToMenu} className={`${BTN_TEXT} text-center w-full`}>Back to Menu</button>
       </div>

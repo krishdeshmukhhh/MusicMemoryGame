@@ -14,7 +14,9 @@ import {
 } from '@/components/views/CardViews';
 import { ListenStage, PitchMenu, PlayStage, ResultsStage, RevealStage } from '@/components/views/PitchViews';
 import { engine } from '@/lib/audio';
-import { getDailyDateString, getPuzzleNumber } from '@/lib/daily';
+import { getDailyDateString, getPreviousDateString, getPuzzleNumber } from '@/lib/daily';
+import { isArchiveDate, parseArchiveQuery, type ArchiveInvite } from '@/lib/archive';
+import type { NextAction } from '@/components/ui';
 import { articlePath, loadArticle, type ArticleData, type ArticleKind, type ArticleMeta } from '@/lib/articles';
 import { parseChallenge, type Challenge } from '@/lib/challenge';
 import { BPM_MAX_SCORE } from '@/lib/bpm';
@@ -51,6 +53,7 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
   const [globalStats, setGlobalStats] = useState<{ games: number; notes: number; bpmGames: number } | null>(null);
   const [pitchChallenge, setPitchChallenge] = useState<Challenge | null>(null);
   const [bpmChallenge, setBpmChallenge] = useState<Challenge | null>(null);
+  const [pitchArchive, setPitchArchive] = useState<ArchiveInvite | null>(null);
   /** How-to-play dialog: which game, and whether its Start button should start that game. */
   const [help, setHelp] = useState<{ game: 'pitch' | 'bpm'; start: (() => void) | null } | null>(null);
 
@@ -100,6 +103,16 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
     };
   }, [isHome]);
 
+  // On the menu the page scrolls to the "how it works" section below the card. During a
+  // game the stage is pinned full-screen: jump to the top and stop the page scrolling.
+  useEffect(() => {
+    if (gameState === 'home') return;
+    window.scrollTo(0, 0);
+    const root = document.documentElement;
+    root.style.overflow = 'hidden';
+    return () => { root.style.overflow = ''; };
+  }, [gameState]);
+
   // Global play counts, plus a challenge link (?challenge=<seed>&vs=<score>) if we arrived on one.
   useEffect(() => {
     fetch('/api/stats')
@@ -108,12 +121,16 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
       .catch(() => {});
 
     const onBpm = window.location.pathname.startsWith('/bpm');
+    const archive = onBpm ? null : parseArchiveQuery(window.location.search, getDailyDateString(), MAX_GAME_SCORE);
+    if (archive) {
+      setPitchArchive(archive); // eslint-disable-line react-hooks/set-state-in-effect
+      track('archive_open', { puzzle: getPuzzleNumber(archive.date) });
+      history.replaceState(null, '', window.location.pathname);
+    }
     const challenge = parseChallenge(window.location.search, onBpm ? BPM_MAX_SCORE : MAX_GAME_SCORE);
     if (challenge) {
-      /* eslint-disable react-hooks/set-state-in-effect */
       if (onBpm) setBpmChallenge(challenge);
       else setPitchChallenge(challenge);
-      /* eslint-enable react-hooks/set-state-in-effect */
       track('challenge_open', { game: onBpm ? 'bpm' : 'pitch' });
       // Keep the address bar clean (and stop a refresh from re-offering the challenge).
       history.replaceState(null, '', window.location.pathname);
@@ -183,10 +200,15 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
     setHelp({ game, start: begin });
   };
 
-  const startPitch = (mode: PlayMode, seed?: string) => withIntro('pitch', () => {
+  const startPitch = (mode: PlayMode, seed?: string, archiveDate?: string) => withIntro('pitch', () => {
     setHelp(null);
-    void pitch.start(mode, seed);
+    void pitch.start(mode, seed, archiveDate);
   });
+
+  const startArchive = (date: string, vs: number | null = null) => {
+    setPitchArchive({ date, vs });
+    startPitch('archive', undefined, date);
+  };
 
   const startBpm = (mode: 'daily' | 'practice', seed?: string) => withIntro('bpm', () => {
     setHelp(null);
@@ -194,16 +216,35 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
   });
 
   const backToMenu = () => {
+    if (pitch.playMode === 'archive') setPitchArchive(null);
     pitch.quit();
     if (homeView !== 'menu') switchView('menu');
   };
 
   const today = getDailyDateString();
+  const yesterday = getPreviousDateString(today);
+
+  // "Keep playing" suggestions: the other daily, yesterday's puzzle, the archive. They give a
+  // player who just finished an obvious next step (a single-game visit counts as a bounce).
+  const bpmNext: NextAction[] = bpm.bpmDailyPlayed ? [] : [{
+    label: 'Today’s BPM Guesser', detail: 'Hear a tempo, guess the BPM · 1 min',
+    onClick: () => { pitch.quit(); switchView('bpm-home'); },
+  }];
+  const yesterdayNext: NextAction[] =
+    isArchiveDate(yesterday, today) && pitch.archiveScores[yesterday] === undefined && !(gameState === 'results' && pitch.playDate === yesterday)
+      ? [{ label: `Yesterday’s puzzle · #${getPuzzleNumber(yesterday)}`, detail: 'Missed it? Play it now', onClick: () => startArchive(yesterday) }]
+      : [];
+  const archiveNext: NextAction = { label: 'All past puzzles', detail: `${Math.max(0, getPuzzleNumber(today) - 1)} dailies to catch up on`, href: '/archive' };
+  const pitchMore = [...bpmNext, ...yesterdayNext, archiveNext];
+  const bpmMore: NextAction[] = [
+    ...(!pitch.dailyDone ? [{ label: 'Today’s pitchd puzzle', detail: 'Hear 4 notes, play them back · 2 min', onClick: () => switchView('menu') }] : []),
+    { label: 'Past pitchd puzzles', detail: 'Play any daily you missed', href: '/archive' },
+  ];
   const showChrome = gameState === 'home' && (homeView !== 'bpm-home' || bpmPhase === 'idle');
   const isArticle = homeView === 'article' || homeView === 'bpm-article';
 
   return (
-    <main className="fixed inset-0 flex h-[100dvh] w-full overflow-hidden select-none flex-col items-center justify-center p-4 sm:p-8 z-10 bg-[#050505]">
+    <main className={`${gameState === 'home' ? 'relative z-10 min-h-[100dvh]' : 'fixed inset-0 z-40 h-[100dvh] overflow-hidden'} flex w-full select-none flex-col items-center justify-center p-4 sm:p-8 bg-[#050505]`}>
       <ParticleField state={gameState} />
 
       {gameState !== 'home' && gameState !== 'results' && (
@@ -237,6 +278,10 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
                     setMode={setSelectedPitchMode}
                     globalStats={globalStats}
                     challenge={pitchChallenge}
+                    archive={pitchArchive}
+                    more={[...bpmNext, archiveNext]}
+                    onAcceptArchive={() => pitchArchive && startArchive(pitchArchive.date, pitchArchive.vs)}
+                    onDismissArchive={() => setPitchArchive(null)}
                     onStart={(m) => startPitch(m)}
                     onAcceptChallenge={() => pitchChallenge && startPitch('endless', pitchChallenge.seed)}
                     onDismissChallenge={() => setPitchChallenge(null)}
@@ -299,6 +344,7 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
                     game={bpm}
                     bpmGlobalGames={globalStats?.bpmGames ?? null}
                     challenge={bpmChallenge}
+                    more={bpmMore}
                     onStart={startBpm}
                     onDismissChallenge={() => setBpmChallenge(null)}
                     onHelp={() => setHelp({ game: 'bpm', start: null })}
@@ -366,6 +412,8 @@ export default function GameClient({ pitchArticles, bpmArticles }: Props) {
           <ResultsStage
             game={pitch}
             challenge={pitchChallenge}
+            archiveVs={pitch.playMode === 'archive' && pitchArchive?.date === pitch.playDate ? pitchArchive.vs : null}
+            more={pitchMore}
             onPlayAgain={() => startPitch('endless')}
             onBackToMenu={backToMenu}
           />

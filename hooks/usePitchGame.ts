@@ -7,11 +7,13 @@ import { getSequenceForRound, scoreRound, totalScore, ROUNDS_PER_GAME, NOTES_PER
 import { getDailyDateString, liveStreak, nextStreak } from '@/lib/daily';
 import { encodePitchGrid, type ShareParams } from '@/lib/share';
 import { challengeKey, makeSeed } from '@/lib/challenge';
+import { ARCHIVE_KEY, isArchiveDate, recordArchiveScore, type ArchiveScores } from '@/lib/archive';
 import { getDeviceId, readJSON, readNumber, readString, writeJSON, writeString } from '@/lib/storage';
 import { showToast } from '@/components/Toast';
 
 export type GameState = 'home' | 'listen' | 'play' | 'reveal' | 'results';
-export type PlayMode = 'daily' | 'endless';
+/** archive = a past daily replayed (lib/archive.ts): no streak, no leaderboard. */
+export type PlayMode = 'daily' | 'endless' | 'archive';
 export type RoundRecord = { correct: string[]; player: string[] };
 export type PitchDailyResult = { date: string; total: number; grid: string; percentile?: number | null };
 export type LocalStats = { gamesPlayed: number; maxStreak: number; scoreHistory: number[] };
@@ -22,6 +24,7 @@ const EMPTY_STATS: LocalStats = { gamesPlayed: 0, maxStreak: 0, scoreHistory: []
  * The pitch game: 5 rounds of listen → play → reveal, then results.
  * Daily games use today's shared sequence; endless games use a random seed, so any
  * endless game can be shared as a challenge and replayed note-for-note by a friend.
+ * Archive games replay a past daily from its date key.
  */
 export function usePitchGame() {
   const [gameState, setGameState] = useState<GameState>('home');
@@ -40,6 +43,7 @@ export function usePitchGame() {
   const [dailyDone, setDailyDone] = useState(false);
   const [dailyResult, setDailyResult] = useState<PitchDailyResult | null>(null);
   const [localStats, setLocalStats] = useState<LocalStats | null>(null);
+  const [archiveScores, setArchiveScores] = useState<ArchiveScores>({});
 
   const [initials, setInitials] = useState('');
   const [isPosting, setIsPosting] = useState(false);
@@ -52,6 +56,9 @@ export function usePitchGame() {
   const playerRef = useRef<string[]>([]);
   const timersRef = useRef(new Set<ReturnType<typeof setTimeout>>());
   const cancelSequenceRef = useRef<() => void>(() => {});
+  // Guards the reveal's "Next" button: a double-click used to record the round twice
+  // (6 rounds on the last one, inflating the score and logging the game twice).
+  const advancedRef = useRef(false);
   useEffect(() => { gameStateRef.current = gameState; }, [gameState]);
 
   /** setTimeout that is cancelled when the player quits or the component unmounts. */
@@ -85,12 +92,14 @@ export function usePitchGame() {
   useEffect(() => {
     setInitials(readString('pitchd_initials') ?? '');
     setLocalStats(readJSON('pitchd_stats', EMPTY_STATS));
+    setArchiveScores(readJSON<ArchiveScores>(ARCHIVE_KEY, {}));
     refreshDailyState();
   }, [refreshDailyState]);
 
   // ── Round flow ──────────────────────────────────────────────────────────
   const startRound = useCallback((roundNum: number, key: string) => {
     const sequence = getSequenceForRound(key, roundNum);
+    advancedRef.current = false;
     playerRef.current = [];
     setPlayerSequence([]);
     setCorrectSequence(sequence);
@@ -107,12 +116,14 @@ export function usePitchGame() {
     }, 600);
   }, [later]);
 
-  // The sequence key for the game in progress: today's date, or the challenge seed.
+  // The sequence key for the game in progress: the puzzle date, or the challenge seed.
   const keyRef = useRef('');
 
   /** Start a game. Returns false if it couldn't start (daily already played, audio blocked). */
-  const start = useCallback(async (mode: PlayMode, challengeSeed?: string): Promise<boolean> => {
-    const date = getDailyDateString();
+  const start = useCallback(async (mode: PlayMode, challengeSeed?: string, archiveDate?: string): Promise<boolean> => {
+    const today = getDailyDateString();
+    if (mode === 'archive' && !isArchiveDate(archiveDate, today)) return false;
+    const date = mode === 'archive' ? archiveDate! : today;
     if (mode === 'daily' && readString('pitchd_last_played') === date) {
       refreshDailyState();
       setGameState('home');
@@ -125,10 +136,11 @@ export function usePitchGame() {
       return false;
     }
     clearTimers();
-    const gameSeed = mode === 'daily' ? null : (challengeSeed ?? makeSeed());
+    const gameSeed = mode === 'endless' ? (challengeSeed ?? makeSeed()) : null;
     keyRef.current = gameSeed ? challengeKey(gameSeed) : date;
     track('game_start', { game: 'pitch', mode, challenge: !!challengeSeed });
     // Lock the puzzle date at start so a game that crosses midnight stays on one puzzle.
+    // For an archive game it is the past puzzle's date.
     setPlayDate(date);
     setPlayMode(mode);
     setSeed(gameSeed);
@@ -193,6 +205,12 @@ export function usePitchGame() {
       setDailyDone(true);
     }
 
+    if (playMode === 'archive') {
+      const updated = recordArchiveScore(readJSON<ArchiveScores>(ARCHIVE_KEY, {}), playDate, exactTotal);
+      writeJSON(ARCHIVE_KEY, updated);
+      setArchiveScores(updated);
+    }
+
     track('game_complete', { game: 'pitch', mode: playMode ?? 'endless', score: exactTotal });
     fetch('/api/game-sessions', {
       method: 'POST',
@@ -204,6 +222,8 @@ export function usePitchGame() {
   };
 
   const handleRevealComplete = () => {
+    if (advancedRef.current || gameStateRef.current !== 'reveal') return;
+    advancedRef.current = true;
     const newRounds = [...rounds, { correct: correctSequence, player: playerSequence }];
     setRounds(newRounds);
     if (currentRound < ROUNDS_PER_GAME) {
@@ -277,6 +297,7 @@ export function usePitchGame() {
     percentile: playMode === 'daily' ? percentile : null,
     streak,
     seed,
+    archive: playMode === 'archive',
   };
 
   const dailyShare = (): ShareParams | null => !dailyResult ? null : {
@@ -292,7 +313,7 @@ export function usePitchGame() {
   return {
     gameState, playMode, playDate, seed,
     currentRound, rounds, finalTotal, correctSequence, playerSequence, activeNoteIdx,
-    streak, dailyDone, dailyResult, localStats,
+    streak, dailyDone, dailyResult, localStats, archiveScores,
     initials, setInitials, isPosting, isPosted, showError, setShowError, percentile,
     start, handleNoteSelected, undoNote, handleRevealComplete, postScore, quit,
     refreshDailyState, currentShare, dailyShare,

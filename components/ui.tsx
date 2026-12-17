@@ -166,3 +166,32 @@ export function ChallengeBanner({ vs, accent, onAccept, onDismiss }: {
     </div>
   );
 }
+
+export type NextAction = { label: string; detail?: string; onClick?: () => void; href?: string };
+
+/**
+ * "Keep playing" block shown after a game: the other game's daily, a past puzzle, the
+ * archive. Gives a finished player an obvious next step instead of leaving.
+ */
+export function KeepPlaying({ actions, accent }: { actions: NextAction[]; accent: 'purple' | 'orange' }) {
+  if (actions.length === 0) return null;
+  const hover = accent === 'orange' ? 'group-hover:text-orange-300' : 'group-hover:text-purple-300';
+  const cls = 'group flex items-center justify-between gap-3 w-full px-4 py-3 rounded-2xl bg-white/5 border border-white/10 hover:bg-white/10 transition-colors text-left';
+  const body = (a: NextAction) => (
+    <>
+      <span className="flex flex-col">
+        <span className={`text-white text-sm font-display transition-colors ${hover}`}>{a.label}</span>
+        {a.detail && <span className="text-text-muted text-[11px]">{a.detail}</span>}
+      </span>
+      <span className="text-text-muted group-hover:text-white transition-colors" aria-hidden="true">→</span>
+    </>
+  );
+  return (
+    <nav aria-label="Keep playing" className="w-full flex flex-col gap-2">
+      <span className="text-[10px] uppercase tracking-[0.2em] text-text-muted">Keep playing</span>
+      {actions.map(a => a.href
+        ? <a key={a.label} href={a.href} className={cls}>{body(a)}</a>
+        : <button key={a.label} type="button" onClick={a.onClick} className={cls}>{body(a)}</button>)}
+    </nav>
+  );
+}

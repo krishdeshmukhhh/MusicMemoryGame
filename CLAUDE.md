@@ -15,7 +15,7 @@ npx vitest run tests/seed.test.ts        # Single test file
 npx vitest run -t "scoreNote"            # Tests matching a name
 ```
 
-Vitest runs in the `node` environment (no DOM) and resolves the `@/` import alias to the repo root, the same as `tsconfig.json`. Tests cover the pure logic in `lib/` (scoring, daily and challenge determinism, dates/streaks, share encoding, server-side validation, article data, view routing, rate limiting, the metronome window and the pitch test). CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and a build on every push to main and every PR. Keep game rules in `lib/` so they stay testable; components and hooks import from there.
+Vitest runs in the `node` environment (no DOM) and resolves the `@/` import alias to the repo root, the same as `tsconfig.json`. Tests cover the pure logic in `lib/` (scoring, daily and challenge determinism, the archive, dates/streaks, share encoding, server-side validation, article data, view routing, rate limiting, the metronome window and the pitch test). CI (`.github/workflows/ci.yml`) runs lint, typecheck, tests and a build on every push to main and every PR. Keep game rules in `lib/` so they stay testable; components and hooks import from there.
 
 `IMPROVEMENTS.md` records what the last growth/engineering pass shipped, the steps still needed at deploy, and a ranked backlog of next moves. Check it before you start larger feature work.
 
@@ -31,7 +31,7 @@ Supabase is optional for local development — API routes degrade gracefully whe
 ## Architecture
 
 ### Single interactive shell
-Every game route (`/`, `/bpm`, `/bpm/articles`, `/bpm/scoring`, `/articles`, `/scoring`) renders `<GameShell />`, a server component that builds the article listings and renders `<GameClient />`.
+Every game route (`/`, `/bpm`, `/bpm/articles`, `/bpm/scoring`, `/articles`, `/scoring`) renders `<GameShell />`, a server component that builds the article listings and renders `<GameClient />`. `/` and `/bpm` also render `<HomeInfo />` below it: a visible how-to-play, FAQ (its FAQPage JSON-LD is generated from the same list, so markup always matches visible text) and links to guides, tools and the archive. On the menu `<main>` is `relative min-h-[100dvh]`, so the page scrolls to that section; during a pitch game it becomes `fixed inset-0 z-40` and the page scroll is locked. Never put SEO text back in an `sr-only` block.
 
 `GameClient.tsx` is an orchestrator only: it owns view switching, the animated card, URL sync, challenge links and the how-to-play dialog. Game state lives in two hooks, `hooks/usePitchGame.ts` and `hooks/useBpmGame.ts`. Rendering lives in `components/views/PitchViews.tsx` (menu, listen, play, reveal, results), `components/views/CardViews.tsx` (stats, leaderboard, scoring, articles), `components/BpmGame.tsx`, `components/SiteChrome.tsx` (Pitch/BPM switch, footer) and shared primitives in `components/ui.tsx` (`SegmentedToggle`, `StatTile`, `ScoreHistory`, button class constants). There is no page-level navigation — only one React tree is ever mounted. A lazy `useState` initializer uses `usePathname()` (via `parsePath`) to set the initial `homeView` so SSR and client agree.
 
@@ -74,6 +74,8 @@ Both games generate daily sequences with the Mulberry32 PRNG from `lib/seed.ts`.
 
 This means **the same date string always produces the same sequence for all players**. `tests/seed.test.ts` pins known outputs; if it fails, every player's puzzle and the server-side score verification changed. The daily puzzle number (`pitchd #188`) is `getPuzzleNumber()`, counted from `PUZZLE_EPOCH` (2026-03-29).
 
+Past dailies are replayable (`lib/archive.ts`): `/archive` lists them and links to `/?puzzle=YYYY-MM-DD[&vs=]`, which `GameClient` parses like a challenge link and offers in a banner. `usePitchGame` mode `'archive'` keys the game by the past date, never touches streaks, the daily result or the leaderboard, and keeps the best score per puzzle in `pitchd_archive`. Archive results share as `pitchd #N (archive)` with `puzzle=` in the `/share` URL, so the friend gets the same puzzle.
+
 The generators take any key: `getSequenceForRound(key, round)` and `getDailyBpmSequence(key, pool)`. Daily games pass the date; every **non-daily** game (pitch Endless, BPM Practice) passes `challengeKey(seed)` (`"c-<seed>"`), where the seed is a random 8-char `[a-z0-9]` string from `makeSeed()`. So every practice game is replayable.
 
 ### Challenge a friend
@@ -108,6 +110,7 @@ Pitch game uses the `pitchd_*` namespace; BPM game uses `bpm_*`:
 | `bpm_daily_streak` | number | Current BPM daily streak |
 | `bpm_last_daily_date` | `YYYY-MM-DD` | Date of last daily BPM game |
 | `bpm_daily_result` | JSON | `{date, total, grid}`: today's BPM daily |
+| `pitchd_archive` | JSON | `{[date]: bestScore}` for replayed past dailies |
 | `pitchd_seen_help` / `bpm_seen_help` | `"1"` | First-run how-to-play shown |
 
 All access goes through `lib/storage.ts` (`readString`, `readNumber`, `readJSON`, `writeJSON`, `getDeviceId`), which never throws, so storage can be unavailable (private mode).
@@ -136,12 +139,12 @@ All routes are under `app/api/`. They use the Supabase service role key via `get
 `lib/share.ts` builds Wordle-style share text (`pitchd #188 — 38.50/50` + emoji grid + link) and `/share?…` URLs. The grid is a compact code string (pitch: one of `g/b/y/r` per note, rows joined by `-`; BPM: one of `g/y/o/n/r` per round). `shareResult()` uses the native share sheet on touch devices and the clipboard elsewhere. `/share` renders a real "can you beat it?" landing page (noindex); never turn it back into a redirect, or link-preview crawlers lose the result card.
 
 ### Analytics
-Vercel Analytics custom events via `track()`: `game_start` (with `challenge`), `game_complete`, `score_submit`, `share` (with `challenge`), `challenge_open`, `article_open`, `tool_use` (`tap-tempo`, `metronome`, `perfect-pitch-test`).
+Vercel Analytics custom events via `track()`: `game_start` (with `challenge`), `game_complete`, `score_submit`, `share` (with `challenge`), `challenge_open`, `archive_open`, `article_open`, `tool_use` (`tap-tempo`, `metronome`, `perfect-pitch-test`, `tone-generator`, `interval-trainer`). After a game, `KeepPlaying` (`components/ui.tsx`) offers the other game's daily, yesterday's puzzle and the archive; it exists to cut single-view (bounce) visits.
 
 ### SEO
 Page `title`s must NOT include `| pitchd.`; the root layout template appends it. Every indexable page sets `alternates.canonical`.
 
-The tools live outside `GameShell`: `/tools` (index), `/tools/perfect-pitch-test` (`PerfectPitchTest`, rules in `lib/pitch-test.ts`), `/tools/metronome` (`Metronome`) and `/tools/tap-tempo` (`TapTempo`, rules in `lib/bpm.ts`). Each page is a server component wrapping its client tool in `components/ToolPage.tsx`, which renders the breadcrumb, CTA, FAQ, related links and WebApplication + FAQPage + BreadcrumbList JSON-LD. New tools follow that pattern, are added to the `TOOLS` lists in `ToolPage.tsx` and `app/tools/page.tsx`, and are added to `app/sitemap.ts` by hand. The sitemap's `lastModified` is a fixed `PAGES_UPDATED` date (never `new Date()`); bump it when game/scoring/tool pages change. Related-article links come from `relatedArticles()`, a ring that links every article from exactly 3 others.
+The tools live outside `GameShell`: `/tools` (index), `/tools/perfect-pitch-test` (`PerfectPitchTest`, rules in `lib/pitch-test.ts`), `/tools/metronome` (`Metronome`), `/tools/tap-tempo` (`TapTempo`, rules in `lib/bpm.ts`), `/tools/tone-generator` (`ToneGenerator`, rules in `lib/tone.ts`) and `/tools/interval-trainer` (`IntervalTrainer`, rules in `lib/intervals.ts`). Tools that need a piano-like tone use `lib/piano-tone.ts` (plain Web Audio, no Tone.js). Each page is a server component wrapping its client tool in `components/ToolPage.tsx`, which renders the breadcrumb, CTA, FAQ, related links and WebApplication + FAQPage + BreadcrumbList JSON-LD. New tools follow that pattern, are added to the `TOOLS` lists in `ToolPage.tsx` and `app/tools/page.tsx`, and are added to `app/sitemap.ts` by hand. The sitemap's `lastModified` is a fixed `PAGES_UPDATED` date (never `new Date()`); bump it when game/scoring/tool pages change. Related-article links come from `relatedArticles()`, a ring that links every article from exactly 3 others.
 
 ### Styling conventions
 Tailwind v4 with `@theme` CSS variables defined in `app/globals.css`. Use semantic tokens (`bg-bg`, `bg-surface`, `bg-surface-2`, `text-text-muted`, `text-text-faint`, `border-border`) rather than raw Tailwind colours. Pitch accent = purple; BPM accent = orange. Display font = `font-display` (Zodiak); body = Satoshi (default).

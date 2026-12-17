@@ -5,7 +5,8 @@ import { BarChart2, CircleHelp, Share2, X } from 'lucide-react';
 import NextPuzzleCountdown from '@/components/NextPuzzleCountdown';
 import { shareWithToast } from '@/components/shareAction';
 import {
-  BTN_PRIMARY, BTN_SECONDARY, ChallengeBanner, LiveCount, SecondaryStat, SegmentedToggle,
+  BTN_PRIMARY, BTN_SECONDARY, ChallengeBanner, KeepPlaying, LiveCount, SecondaryStat, SegmentedToggle,
+  type NextAction,
 } from '@/components/ui';
 import type { BpmGameApi, BpmMode } from '@/hooks/useBpmGame';
 import type { HomeView } from '@/lib/views';
@@ -18,6 +19,8 @@ type Props = {
   game: BpmGameApi;
   bpmGlobalGames: number | null;
   challenge: Challenge | null;
+  /** What to play next after a game (the pitch daily, the archive). */
+  more: NextAction[];
   onStart: (mode: BpmMode, seed?: string) => void;
   onDismissChallenge: () => void;
   onHelp: () => void;
@@ -27,7 +30,7 @@ type Props = {
 const scoreColor = { Perfect: 'text-green-400', Great: 'text-yellow-400', Good: 'text-orange-400', Close: 'text-stone-400', Miss: 'text-red-400' };
 const diffBadge  = { easy: 'bg-green-500/20 text-green-400', medium: 'bg-yellow-500/20 text-yellow-400', hard: 'bg-red-500/20 text-red-400' };
 
-export default function BpmGame({ game, bpmGlobalGames, challenge, onStart, onDismissChallenge, onHelp, switchView }: Props) {
+export default function BpmGame({ game, bpmGlobalGames, challenge, more, onStart, onDismissChallenge, onHelp, switchView }: Props) {
   const {
     phase, mode, seed, playDate, round, sliderBpm, setSliderBpm,
     results, total, pulseKey, sliderMin, sliderMax,
@@ -122,6 +125,10 @@ export default function BpmGame({ game, bpmGlobalGames, challenge, onStart, onDi
             <button onClick={() => onStart(selectedMode)} className={`${BTN_PRIMARY} w-full py-4 text-sm`}>
               Start {selectedMode === 'daily' ? 'Daily' : 'Game'}
             </button>
+          )}
+
+          {selectedMode === 'daily' && bpmDailyPlayed && more.length > 0 && (
+            <div className="mt-4"><KeepPlaying actions={more} accent="orange" /></div>
           )}
 
           {(bpmGlobalGames !== null || bpmBest > 0) && (
@@ -343,6 +350,7 @@ export default function BpmGame({ game, bpmGlobalGames, challenge, onStart, onDi
             ><Share2 className="size-3.5" /> {mode === 'daily' ? 'Share' : 'Challenge'}</button>
             <button onClick={resetGame} className={`${BTN_PRIMARY} flex-1 py-3 text-xs`}>Again</button>
           </div>
+          <KeepPlaying actions={more} accent="orange" />
         </div>
       )}
     </div>

@@ -8,7 +8,7 @@ import type { HomeView } from '@/lib/views';
 /** Pitch / BPM switch pinned to the top of the home screen. */
 export function ModeSwitcher({ isBpm, switchView }: { isBpm: boolean; switchView: (v: HomeView) => void }) {
   return (
-    <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-top-4 duration-700">
+    <div className="absolute top-5 left-1/2 -translate-x-1/2 z-50 animate-in slide-in-from-top-4 duration-700">
       <SegmentedToggle
         label="Choose a game"
         size="md"
@@ -42,7 +42,7 @@ export function FooterPill({ isBpm, switchView }: { isBpm: boolean; switchView: 
   };
 
   return (
-    <footer className="fixed bottom-[max(1.5rem,env(safe-area-inset-bottom))] sm:bottom-8 z-50 flex items-center gap-4 sm:gap-6 px-6 py-3 rounded-full bg-white/5 border border-white/10 backdrop-blur-md animate-in slide-in-from-bottom-8 duration-1000 shadow-2xl">
+    <footer className="absolute bottom-[max(1.5rem,env(safe-area-inset-bottom))] sm:bottom-8 z-50 flex items-center gap-4 sm:gap-6 px-6 py-3 rounded-full bg-white/5 border border-white/10 backdrop-blur-md animate-in slide-in-from-bottom-8 duration-1000 shadow-2xl">
       <nav aria-label="Site" className="flex items-center gap-4 sm:gap-6">
         <a href={isBpm ? '/bpm/articles' : '/articles'} onClick={inCard(isBpm ? 'bpm-articles' : 'articles')} className={LINK}>Articles</a>
         <Divider />

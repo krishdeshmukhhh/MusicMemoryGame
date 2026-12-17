@@ -6,7 +6,7 @@ import { getDailyBpmSequence } from '@/lib/seed';
 import { getDailyDateString, liveStreak, nextStreak } from '@/lib/daily';
 import {
   ALL_BPMS, BPM_ROUNDS, LISTEN_SECONDS, SLIDER_MIN, SLIDER_MAX, SLIDER_DEFAULT,
-  getDifficulty, scoreGuess, type BpmTier, type Difficulty,
+  getDifficulty, scoreGuess, totalBpmScore, type BpmTier, type Difficulty,
 } from '@/lib/bpm';
 import { encodeBpmGrid } from '@/lib/share';
 import { ClickScheduler } from '@/lib/metronome';
@@ -30,7 +30,7 @@ export type BpmDailyResult = { date: string; total: number; grid: string };
 /** Lazily create the shared click scheduler (stable helper, so hooks need no extra deps). */
 const scheduler = (ref: { current: ClickScheduler | null }) => (ref.current ??= new ClickScheduler());
 
-const sumPoints = (all: RoundResult[]) => Math.round(all.reduce((s, r) => s + r.points, 0) * 100) / 100;
+const sumPoints = (all: RoundResult[]) => totalBpmScore(all.map(r => r.points));
 
 export function useBpmGame() {
   const [phase, setPhase]                     = useState<BpmPhase>('idle');

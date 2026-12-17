@@ -4,7 +4,8 @@
 
 import { NOTES, NOTES_PER_ROUND, ROUNDS_PER_GAME, MAX_GAME_SCORE, getDailySequences, scoreRound, totalScore } from './seed';
 import { isPlausibleDailyDate } from './daily';
-import { BPM_MAX_SCORE } from './bpm';
+import { ALL_BPMS, BPM_MAX_SCORE, BPM_ROUNDS, SLIDER_MAX, SLIDER_MIN, scoreGuess, totalBpmScore } from './bpm';
+import { getDailyBpmSequence } from './seed';
 
 export function sanitizeDeviceId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -46,4 +47,28 @@ export function validatePitchSubmission(dateStr: unknown, rounds: unknown, nowMs
   const answers = getDailySequences(dateStr as string);
   const score = totalScore(typedRounds.map((player, i) => scoreRound(player, answers[i])));
   return { ok: true, score, rounds: typedRounds };
+}
+
+export type BpmSubmission =
+  | { ok: true; score: number; guesses: number[] }
+  | { ok: false; error: string };
+
+/**
+ * BPM daily leaderboard check: the client sends its 5 guessed tempos, never a score. The
+ * server rebuilds that day's tempos from the date and rescores with the shared scoreGuess.
+ */
+export function validateBpmSubmission(dateStr: unknown, guesses: unknown, nowMs: number = Date.now()): BpmSubmission {
+  if (!isPlausibleDailyDate(dateStr, nowMs)) {
+    return { ok: false, error: 'This daily puzzle is not open for submissions.' };
+  }
+  const valid =
+    Array.isArray(guesses) &&
+    guesses.length === BPM_ROUNDS &&
+    guesses.every(g => typeof g === 'number' && Number.isFinite(g) && g >= SLIDER_MIN && g <= SLIDER_MAX);
+  if (!valid) return { ok: false, error: 'Malformed submission.' };
+
+  const typed = guesses as number[];
+  const targets = getDailyBpmSequence(dateStr as string, ALL_BPMS);
+  const score = totalBpmScore(typed.map((g, i) => scoreGuess(targets[i], g).points));
+  return { ok: true, score, guesses: typed };
 }

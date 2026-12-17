@@ -41,6 +41,9 @@ export function scoreGuess(target: number, guess: number): { label: BpmTier; emo
   return result('Miss', 0);
 }
 
+/** Game total from per-round points, to 2dp. Shared by the client and the server-side check. */
+export const totalBpmScore = (points: number[]) => round2(points.reduce((s, p) => s + p, 0));
+
 /** Average BPM from tap timestamps (ms), clamped to the slider range. Null until 2 taps. */
 export function bpmFromTaps(taps: number[]): number | null {
   if (taps.length < 2) return null;

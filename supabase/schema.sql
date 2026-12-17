@@ -17,6 +17,19 @@ CREATE TABLE IF NOT EXISTS scores (
 );
 CREATE INDEX IF NOT EXISTS scores_date_score_idx ON scores (date_str, score DESC);
 
+-- Daily BPM leaderboard: best verified score per device per puzzle date.
+CREATE TABLE IF NOT EXISTS bpm_scores (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  device_id TEXT NOT NULL,
+  date_str DATE NOT NULL,
+  score FLOAT NOT NULL CHECK (score >= 0 AND score <= 20),
+  guesses JSONB NOT NULL,                  -- the 5 guessed tempos, used to verify the score
+  initials TEXT,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+  UNIQUE (device_id, date_str)
+);
+CREATE INDEX IF NOT EXISTS bpm_scores_date_score_idx ON bpm_scores (date_str, score DESC);
+
 -- Every completed pitch game (daily + endless) — global play counter.
 CREATE TABLE IF NOT EXISTS game_sessions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -34,6 +47,7 @@ CREATE TABLE IF NOT EXISTS bpm_sessions (
 );
 
 ALTER TABLE scores        ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bpm_scores    ENABLE ROW LEVEL SECURITY;
 ALTER TABLE game_sessions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE bpm_sessions  ENABLE ROW LEVEL SECURITY;
 

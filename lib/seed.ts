@@ -15,7 +15,7 @@ export const MAX_NOTE_SCORE = 2.5;
 export const MAX_GAME_SCORE = MAX_NOTE_SCORE * NOTES_PER_ROUND * ROUNDS_PER_GAME; // 50
 
 // Mulberry32 PRNG
-function mulberry32(a: number) {
+export function mulberry32(a: number) {
   return function() {
     let t = a += 0x6D2B79F5;
     t = Math.imul(t ^ t >>> 15, t | 1);
@@ -33,25 +33,29 @@ export function stringToSeed(str: string): number {
   return h;
 }
 
-export function getDailySequenceForRound(dateStr: string, round: number): string[] {
-  // Hash the round number directly into the deterministic date string
-  const random = mulberry32(stringToSeed(`${dateStr}-R${round}`));
+/**
+ * Deterministic 4-note round for any key. The daily puzzle uses the date string as the key;
+ * challenge games use `challengeKey(seed)`. Same key + round → same notes for every player.
+ */
+export function getSequenceForRound(key: string, round: number): string[] {
+  const random = mulberry32(stringToSeed(`${key}-R${round}`));
   return Array.from({ length: NOTES_PER_ROUND }, () => NOTES[Math.floor(random() * NOTES.length)]);
+}
+
+export function getDailySequenceForRound(dateStr: string, round: number): string[] {
+  return getSequenceForRound(dateStr, round);
 }
 
 export function getDailySequences(dateStr: string): string[][] {
   return Array.from({ length: ROUNDS_PER_GAME }, (_, i) => getDailySequenceForRound(dateStr, i + 1));
 }
 
-export function getDailyBpmSequence(dateStr: string, allBpms: number[]): number[] {
+/** Deterministic 5-round BPM sequence for any key: a date for the daily, `challengeKey(seed)` otherwise. */
+export function getDailyBpmSequence(key: string, allBpms: number[]): number[] {
   return Array.from({ length: ROUNDS_PER_GAME }, (_, i) => {
-    const random = mulberry32(stringToSeed(`${dateStr}-bpm-R${i + 1}`));
+    const random = mulberry32(stringToSeed(`${key}-bpm-R${i + 1}`));
     return allBpms[Math.floor(random() * allBpms.length)];
   });
-}
-
-export function generateRandomSequence(): string[] {
-  return Array.from({ length: NOTES_PER_ROUND }, () => NOTES[Math.floor(Math.random() * NOTES.length)]);
 }
 
 export function scoreNote(playerNote: string, correctNote: string): number {

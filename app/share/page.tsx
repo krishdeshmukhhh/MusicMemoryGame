@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { decodeGrid, CELL_COLOR, SITE_URL, type GameKind } from '@/lib/share';
+import { challengePath, isSeed } from '@/lib/challenge';
+import { archivePath } from '@/lib/archive';
+import { PUZZLE_EPOCH, isDateString } from '@/lib/daily';
 
 // Landing page for shared results. It must render real HTML (not redirect) so that
 // Discord/iMessage/X crawlers read the per-result OG image, and so friends who tap
@@ -21,7 +24,12 @@ function parse(sp: SearchParams) {
   const streak = Number(str(sp.streak)) || null;
   const gridStr = str(sp.grid) ?? null;
   const grid = decodeGrid(gridStr, game);
-  return { game, max, score, n, percentile, streak, gridStr: grid ? gridStr : null, grid };
+  const rawSeed = str(sp.seed);
+  const seed = isSeed(rawSeed) ? rawSeed : null;
+  // A replayed past daily. The client re-checks that it is before the player's local today.
+  const rawPuzzle = str(sp.puzzle);
+  const puzzle = game === 'pitch' && isDateString(rawPuzzle) && rawPuzzle >= PUZZLE_EPOCH ? rawPuzzle : null;
+  return { game, max, score, n, percentile, streak, gridStr: grid ? gridStr : null, grid, seed, puzzle };
 }
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
@@ -55,7 +63,11 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function SharePage({ searchParams }: Props) {
   const r = parse(await searchParams);
   const isBpm = r.game === 'bpm';
-  const href = isBpm ? '/bpm' : '/';
+  // A challenge link starts the sharer's exact game; a daily link opens today's puzzle.
+  // An archive link offers the same past puzzle.
+  const href = r.seed ? challengePath(r.game, r.seed, r.score)
+    : r.puzzle ? archivePath(r.puzzle, r.score)
+    : isBpm ? '/bpm' : '/';
 
   return (
     <main className="min-h-[100dvh] w-full flex items-center justify-center p-4 bg-[#050505]">
@@ -63,7 +75,7 @@ export default async function SharePage({ searchParams }: Props) {
         <div className={`absolute top-0 right-0 w-64 h-64 ${isBpm ? 'bg-orange-500/10' : 'bg-purple-500/10'} rounded-full blur-3xl pointer-events-none translate-x-1/3 -translate-y-1/3`} />
 
         <p className="text-text-muted text-[10px] uppercase tracking-[0.3em] mb-3 relative">
-          {r.score !== null ? 'A friend challenged you' : 'You’ve been challenged'}
+          {r.seed || r.puzzle ? 'A friend challenged you to a rematch' : r.score !== null ? 'A friend challenged you' : 'You’ve been challenged'}
         </p>
         <h1 className="text-5xl font-display text-white tracking-tighter leading-none mb-6 relative">
           {isBpm ? 'bpm.' : 'pitchd.'}{r.n ? <span className="text-text-muted"> #{r.n}</span> : null}
@@ -97,7 +109,13 @@ export default async function SharePage({ searchParams }: Props) {
         )}
 
         <p className="text-[#a0a0a0] text-sm leading-relaxed mb-8 relative">
-          {isBpm
+          {r.seed
+            ? (isBpm
+              ? 'You get the exact five tempos your friend heard. Tap or slide to match each one.'
+              : 'You get the exact notes your friend heard. Hear 4 notes, play them back, 5 rounds.')
+            : r.puzzle
+            ? 'This is a past daily puzzle. You get the exact notes your friend heard. Hear 4 notes, play them back, 5 rounds.'
+            : isBpm
             ? 'A metronome plays a mystery tempo for 4 seconds. Tap or slide to match it. 5 rounds, about a minute.'
             : 'Hear 4 notes. Play them back on the piano. 5 rounds, about two minutes. Everyone gets the same puzzle today.'}
         </p>
@@ -106,7 +124,7 @@ export default async function SharePage({ searchParams }: Props) {
           href={href}
           className="block w-full py-4 rounded-full bg-white text-black font-semibold tracking-widest uppercase hover:bg-neutral-200 active:scale-[0.98] transition-all text-sm relative"
         >
-          {r.score !== null ? 'Beat this score' : 'Play today’s puzzle'}
+          {r.seed ? 'Play the same game' : r.puzzle ? 'Play the same puzzle' : r.score !== null ? 'Beat this score' : 'Play today’s puzzle'}
         </Link>
         <Link
           href={isBpm ? '/' : '/bpm'}

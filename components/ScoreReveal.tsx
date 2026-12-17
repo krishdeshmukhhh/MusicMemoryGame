@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState, useRef } from 'react';
-import { scoreNote, scoreRound, NOTES } from '@/lib/seed';
+import { useEffect, useRef, useState } from 'react';
+import { gradeNote, scoreNote, scoreRound, NOTES_PER_ROUND } from '@/lib/seed';
 import { engine } from '@/lib/audio';
-import gsap from 'gsap';
-import Piano from './Piano';
+import { animateNumber } from '@/lib/anim';
+import Piano, { type KeyHighlight } from './Piano';
 
 interface ScoreRevealProps {
   correctSequence: string[];
@@ -12,6 +12,8 @@ interface ScoreRevealProps {
   isLastRound?: boolean;
   onComplete: () => void;
 }
+
+const GRADE_LABEL = { perfect: 'Exact', octave: 'Octave', close: 'Close', miss: 'Miss' } as const;
 
 const QUIPS = {
   perfect: [
@@ -92,112 +94,103 @@ const QUIPS = {
   ],
 };
 
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+
 export default function ScoreReveal({ correctSequence, playerSequence, isLastRound = false, onComplete }: ScoreRevealProps) {
-  const [highlights, setHighlights] = useState<{ note: string, color: 'blue' | 'red' | 'green' | 'yellow' }[]>([]);
+  const [highlights, setHighlights] = useState<{ note: string; color: KeyHighlight }[]>([]);
   const [currentScore, setCurrentScore] = useState(0);
+  const [revealed, setRevealed] = useState<string[]>([]);
+  const [isRevealing, setIsRevealing] = useState(true);
+  const [quip, setQuip] = useState('');
   const scoreRef = useRef(0);
 
-  const [isRevealing, setIsRevealing] = useState(true);
-  const [quip, setQuip] = useState("");
-
   useEffect(() => {
-    let isMounted = true;
+    let alive = true;
+    let cancelTween = () => {};
 
     const playReveal = async () => {
-      let totalScore = 0;
-      await new Promise(r => setTimeout(r, 1000));
+      let total = 0;
+      await wait(1000);
 
-      for (let i = 0; i < 4; i++) {
-        if (!isMounted) return;
+      for (let i = 0; i < NOTES_PER_ROUND; i++) {
+        if (!alive) return;
         const correct = correctSequence[i];
         const player = playerSequence[i];
 
-        setHighlights([{ note: correct, color: 'blue' }]);
+        setHighlights([{ note: correct, color: 'target' }]);
         engine.playNote(correct, '8n');
-        await new Promise(r => setTimeout(r, 600));
+        await wait(600);
+        if (!alive) return;
 
-        if (!isMounted) return;
-        
-        const dist = Math.abs(NOTES.indexOf(player) - NOTES.indexOf(correct));
-        
-        if (player === correct) {
-          setHighlights([
-            { note: correct, color: 'green' }
-          ]);
-        } else if (dist <= 2) {
-          setHighlights([
-            { note: correct, color: 'blue' },
-            { note: player, color: 'yellow' }
-          ]);
-        } else {
-          setHighlights([
-            { note: correct, color: 'blue' },
-            { note: player, color: 'red' }
-          ]);
-        }
-        
+        // Same grading as the results grid and share emoji, so colours always agree.
+        const grade = gradeNote(player, correct);
+        setHighlights(grade === 'perfect'
+          ? [{ note: correct, color: 'perfect' }]
+          : [{ note: correct, color: 'target' }, { note: player, color: grade }]);
+        setRevealed(prev => [...prev, grade]);
         engine.playNote(player, '8n');
 
-        const points = scoreNote(player, correct);
-        totalScore += points;
-
-        const scoreObj = { val: scoreRef.current };
-        gsap.to(scoreObj, {
-          val: totalScore,
-          duration: 0.8,
-          ease: 'power2.out',
-          onUpdate: function () {
-            if (isMounted) {
-              scoreRef.current = scoreObj.val;
-              setCurrentScore(Math.round(scoreObj.val * 100) / 100);
-            }
-          }
+        total += scoreNote(player, correct);
+        cancelTween();
+        cancelTween = animateNumber(scoreRef.current, total, 800, v => {
+          if (!alive) return;
+          scoreRef.current = v;
+          setCurrentScore(Math.round(v * 100) / 100);
         });
 
-        await new Promise(r => setTimeout(r, 1000));
-        if (isMounted) setHighlights([]);
-        await new Promise(r => setTimeout(r, 200));
+        await wait(1000);
+        if (alive) setHighlights([]);
+        await wait(200);
       }
 
-      if (isMounted) {
-        let category: keyof typeof QUIPS = 'terrible';
-        if (totalScore >= 9.5) category = 'perfect';
-        else if (totalScore >= 8.5) category = 'great';
-        else if (totalScore >= 7.0) category = 'good';
-        else if (totalScore >= 5.0) category = 'poor';
-
-        const possible = QUIPS[category];
-        setQuip(possible[Math.floor(Math.random() * possible.length)]);
-        setIsRevealing(false);
-      }
+      if (!alive) return;
+      let category: keyof typeof QUIPS = 'terrible';
+      if (total >= 9.5) category = 'perfect';
+      else if (total >= 8.5) category = 'great';
+      else if (total >= 7.0) category = 'good';
+      else if (total >= 5.0) category = 'poor';
+      const options = QUIPS[category];
+      setQuip(options[Math.floor(Math.random() * options.length)]);
+      setIsRevealing(false);
     };
 
     playReveal();
-
-    return () => { isMounted = false; };
+    return () => { alive = false; cancelTween(); };
+    // Runs once per mounted round; the sequences never change while it is mounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const finalScore = scoreRound(playerSequence, correctSequence);
 
   return (
     <div className="flex flex-col items-center gap-8 w-full animate-in fade-in zoom-in duration-700">
       <div className="flex items-center justify-center flex-col">
         <h3 className="text-text-muted text-sm uppercase tracking-widest mb-2 font-display">Score</h3>
-        <h2 className="text-6xl text-white font-display pb-2">
-          {(isRevealing ? currentScore : scoreRound(playerSequence, correctSequence)).toFixed(2)} <span className="text-2xl text-text-faint">/ 10</span>
+        <h2 className="text-6xl text-white font-display pb-2 tabular-nums">
+          {(isRevealing ? currentScore : finalScore).toFixed(2)} <span className="text-2xl text-text-faint">/ 10</span>
         </h2>
-        <div className="h-px w-16 bg-border mb-4" />
-
+        <div className="flex gap-1.5 h-4 mb-3" aria-hidden="true">
+          {Array.from({ length: NOTES_PER_ROUND }, (_, i) => (
+            <span
+              key={i}
+              className={`size-3 rounded-[3px] transition-colors duration-300 ${revealed[i] ? '' : 'bg-white/10'}`}
+              style={revealed[i] ? { backgroundColor: `var(--grade-${revealed[i]})` } : undefined}
+            />
+          ))}
+        </div>
         <div className="h-6 flex items-center justify-center">
           {!isRevealing && (
-            <p className="text-text-muted uppercase tracking-[0.2em] text-xs animate-in fade-in slide-in-from-bottom-2">
-              {quip}
-            </p>
+            <p className="text-text-muted uppercase tracking-[0.2em] text-xs animate-in fade-in slide-in-from-bottom-2">{quip}</p>
           )}
         </div>
+        {/* One announcement per round for screen readers, not one per animation frame. */}
+        <p className="sr-only" aria-live="polite">
+          {!isRevealing && `Round score ${finalScore.toFixed(2)} out of 10. ${revealed.map((g, i) => `Note ${i + 1}: ${GRADE_LABEL[g as keyof typeof GRADE_LABEL]}`).join('. ')}`}
+        </p>
       </div>
 
       <div className="w-full pointer-events-none scale-90 sm:scale-100">
-        <Piano disabled={true} highlightedNotes={highlights} />
+        <Piano disabled highlightedNotes={highlights} />
       </div>
 
       <div className="mt-4 h-12 flex items-center justify-center">

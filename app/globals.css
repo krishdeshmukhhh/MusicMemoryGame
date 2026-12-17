@@ -60,6 +60,14 @@
   --color-note-black: #1a1814; 
 }
 
+/* Per-note grade colours. Must match CELL_COLOR in lib/share.ts (grid, share card, OG image). */
+:root {
+  --grade-perfect: #22c55e;
+  --grade-octave: #3b82f6;
+  --grade-close: #eab308;
+  --grade-miss: #ef4444;
+}
+
 html {
   /* iOS Safari needs this explicit to allow page-level scroll on flex layouts */
   overflow-y: auto;

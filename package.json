@@ -2,6 +2,13 @@
   "name": "pitchd",
   "version": "0.1.0",
   "private": true,
+  "description": "A daily ear-training game: hear four notes, play them back. Plus a BPM guessing game and free music tools.",
+  "homepage": "https://pitchd.net",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/krishdeshmukhhh/MusicMemoryGame.git"
+  },
+  "author": "Krish Deshmukh",
   "scripts": {
     "dev": "next dev",
     "build": "next build",

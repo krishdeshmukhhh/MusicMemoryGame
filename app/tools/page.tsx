@@ -4,8 +4,8 @@ import Link from 'next/link';
 const URL = 'https://pitchd.net/tools';
 
 export const metadata: Metadata = {
-  title: 'Free Music Tools: Perfect Pitch Test, Metronome, Tap Tempo',
-  description: 'Free browser-based music tools: a perfect pitch test, a sample-accurate online metronome and a tap tempo BPM counter. No download, no sign-up.',
+  title: 'Free Music Tools: Perfect Pitch Test, Interval Trainer, Metronome, Tone Generator',
+  description: 'Free browser-based music tools: a perfect pitch test, an interval ear trainer, a sample-accurate online metronome, a tap tempo BPM counter and a tone generator. No download, no sign-up.',
   alternates: { canonical: URL },
 };
 
@@ -14,6 +14,12 @@ const TOOLS = [
     href: '/tools/perfect-pitch-test',
     name: 'Perfect Pitch Test',
     body: 'Ten notes, no reference tone. Find out whether you have absolute pitch.',
+    accent: 'group-hover:text-purple-400',
+  },
+  {
+    href: '/tools/interval-trainer',
+    name: 'Interval Ear Trainer',
+    body: 'Hear two notes, name the interval. All 12 intervals, with a reference song for each.',
     accent: 'group-hover:text-purple-400',
   },
   {
@@ -26,6 +32,12 @@ const TOOLS = [
     href: '/tools/tap-tempo',
     name: 'Tap Tempo',
     body: 'Tap along to any song to find its BPM, plus BPM-to-milliseconds delay times.',
+    accent: 'group-hover:text-orange-400',
+  },
+  {
+    href: '/tools/tone-generator',
+    name: 'Tone Generator',
+    body: 'Play any frequency from 20 Hz to 20 kHz as a sine, square, triangle or sawtooth wave.',
     accent: 'group-hover:text-orange-400',
   },
 ];

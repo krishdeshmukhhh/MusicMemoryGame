@@ -20,7 +20,7 @@ export const TEST_LENGTH = 10;
 export const MIDI_LOW = 48;
 export const MIDI_HIGH = 83;
 
-export const midiToFrequency = (midi: number) => 440 * Math.pow(2, (midi - 69) / 12);
+export { midiToFrequency } from './piano-tone';
 export const midiToPitchClass = (midi: number): PitchClass => PITCH_CLASSES[((midi % 12) + 12) % 12];
 
 /** Random test notes (MIDI). No pitch class repeats back to back. */

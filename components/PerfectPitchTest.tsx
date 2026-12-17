@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { track } from '@vercel/analytics';
 import {
   PITCH_CLASSES, PITCH_CLASS_KEYS, PITCH_CLASS_LABEL, TEST_LENGTH,
-  gradeTestGuess, makeTestNotes, midiToFrequency, midiToPitchClass, testVerdict,
+  gradeTestGuess, makeTestNotes, midiToPitchClass, testVerdict,
   type PitchClass, type TestGrade,
 } from '@/lib/pitch-test';
+import { getAudioContext as getContext, playPianoTone as playTone } from '@/lib/piano-tone';
 
 type Answer = { midi: number; guess: PitchClass; grade: TestGrade; points: number };
 type Phase = 'intro' | 'question' | 'feedback' | 'done';
@@ -16,35 +17,6 @@ const GRADE_STYLE: Record<TestGrade, string> = {
   close: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
   miss: 'bg-red-500/20 text-red-300 border-red-500/40',
 };
-
-/** Lazily create/resume the AudioContext (call from a user gesture on iOS). */
-function getContext(ref: { current: AudioContext | null }) {
-  const ctx = (ref.current ??= new AudioContext());
-  if (ctx.state === 'suspended') void ctx.resume();
-  return ctx;
-}
-
-/** A soft piano-like tone: a few decaying harmonics, no external audio library. */
-function playTone(ctx: AudioContext, midi: number) {
-  const f = midiToFrequency(midi);
-  const now = ctx.currentTime;
-  const out = ctx.createGain();
-  out.gain.setValueAtTime(0.0001, now);
-  out.gain.exponentialRampToValueAtTime(0.35, now + 0.015);
-  out.gain.exponentialRampToValueAtTime(0.0001, now + 1.6);
-  out.connect(ctx.destination);
-  [[1, 1], [2, 0.35], [3, 0.12], [4, 0.05]].forEach(([mult, amp]) => {
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.type = 'sine';
-    osc.frequency.value = f * mult;
-    g.gain.value = amp;
-    osc.connect(g);
-    g.connect(out);
-    osc.start(now);
-    osc.stop(now + 1.7);
-  });
-}
 
 // Absolute pitch screener for /tools/perfect-pitch-test. Ten notes, no reference tone;
 // the player names each note's pitch class. Rules live in lib/pitch-test.ts.

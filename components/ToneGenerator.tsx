@@ -25,10 +25,8 @@ export default function ToneGenerator() {
   // Pick up a linked tone (?f=528&w=triangle) after hydration.
   useEffect(() => {
     const { hz: qHz, wave: qWave } = parseToneQuery(window.location.search);
-    /* eslint-disable react-hooks/set-state-in-effect */
     if (qHz !== null) { setHz(qHz); setText(String(qHz)); }
     if (qWave) setWave(qWave);
-    /* eslint-enable react-hooks/set-state-in-effect */
   }, []);
 
   // Keep the URL in step so the current tone can be bookmarked or shared.
@@ -134,7 +132,8 @@ export default function ToneGenerator() {
               if (Number.isFinite(n) && n >= MIN_HZ && n <= MAX_HZ) setHz(n);
             }}
             onBlur={() => set(clampHz(Number(text)))}
-            className="w-[6ch] bg-transparent text-center text-[4.5rem] sm:text-[6rem] leading-none font-display text-white tracking-tighter tabular-nums outline-none focus:text-orange-200"
+            style={{ width: `${Math.max(2, text.length) + 0.3}ch` }}
+            className="bg-transparent text-center text-[4.5rem] sm:text-[6rem] leading-none font-display text-white tracking-tighter tabular-nums outline-none focus:text-orange-200"
           />
           <span className="text-3xl text-text-faint font-display">Hz</span>
         </div>

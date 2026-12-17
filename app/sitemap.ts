@@ -16,6 +16,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: SITE,                        lastModified: PAGES_UPDATED,          changeFrequency: 'daily',   priority: 1   },
     { url: `${SITE}/bpm`,               lastModified: PAGES_UPDATED,          changeFrequency: 'daily',   priority: 0.9 },
+    { url: `${SITE}/archive`,           lastModified: PAGES_UPDATED,          changeFrequency: 'daily',   priority: 0.7 },
     { url: `${SITE}/tools`,             lastModified: PAGES_UPDATED,          changeFrequency: 'monthly', priority: 0.6 },
     { url: `${SITE}/tools/perfect-pitch-test`, lastModified: PAGES_UPDATED,   changeFrequency: 'monthly', priority: 0.8 },
     { url: `${SITE}/tools/metronome`,   lastModified: PAGES_UPDATED,          changeFrequency: 'monthly', priority: 0.8 },

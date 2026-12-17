@@ -56,6 +56,8 @@ export type ShareParams = {
   streak?: number;
   /** Non-daily games: the challenge seed, so the recipient plays the identical game. */
   seed?: string | null;
+  /** A replayed past daily (lib/archive.ts): the recipient is offered the same puzzle. */
+  archive?: boolean;
 };
 
 export function buildShareUrl(p: ShareParams): string {
@@ -63,7 +65,8 @@ export function buildShareUrl(p: ShareParams): string {
   q.set('game', p.game);
   q.set('score', p.score.toFixed(2));
   q.set('grid', p.grid);
-  if (p.daily) q.set('n', String(getPuzzleNumber(p.dateStr)));
+  if (p.daily || p.archive) q.set('n', String(getPuzzleNumber(p.dateStr)));
+  if (p.archive) q.set('puzzle', p.dateStr);
   if (p.percentile) q.set('percentile', String(p.percentile));
   if (p.daily && p.streak && p.streak > 1) q.set('streak', String(p.streak));
   if (!p.daily && p.seed) q.set('seed', p.seed);
@@ -76,6 +79,8 @@ export function buildShareText(p: ShareParams): string {
   const isChallenge = !p.daily && !!p.seed;
   const header = p.daily
     ? `${name} #${getPuzzleNumber(p.dateStr)} — ${p.score.toFixed(2)}/${max}`
+    : p.archive
+    ? `${name} #${getPuzzleNumber(p.dateStr)} (archive) — ${p.score.toFixed(2)}/${max}`
     : `${name} ${isChallenge ? 'challenge' : 'practice'} — ${p.score.toFixed(2)}/${max}`;
 
   const lines = [header];
@@ -85,7 +90,8 @@ export function buildShareText(p: ShareParams): string {
   const rows = decodeGrid(p.grid, p.game);
   if (rows) lines.push('', gridToEmoji(rows));
 
-  if (isChallenge) lines.push('', p.game === 'pitch' ? 'Same notes, your turn. Can you beat me?' : 'Same tempos, your turn. Can you beat me?');
+  if (p.archive) lines.push('', 'Same puzzle, your turn. Can you beat me?');
+  else if (isChallenge) lines.push('', p.game === 'pitch' ? 'Same notes, your turn. Can you beat me?' : 'Same tempos, your turn. Can you beat me?');
   lines.push('', buildShareUrl(p));
   return lines.join('\n');
 }

@@ -122,7 +122,7 @@ Vercel Analytics custom events: `game_start`, `game_complete`, `score_submit`, `
 2. **Vercel custom events need the Pro plan.** On Hobby, `track()` calls are dropped silently. If you stay on Hobby, consider Plausible or PostHog (free tier) so you can see the share funnel.
 3. ~~Check the `@pitchd` X handle~~ Done: removed, since you don't own it.
 4. **One-time streak effect.** Players who last played on a UTC-vs-local date boundary may see their streak reset once after deploy. If that matters to you, a one-line grace rule can handle it.
-5. `README.md` was deleted as requested. GitHub will show no readme for the repo; `CLAUDE.md` holds the architecture notes.
+5. ~~`README.md` was deleted as requested.~~ A recruiter-facing `README.md` (screenshots in `docs/screenshots/`) was added on 2026-12-16; `CLAUDE.md` still holds the detailed architecture notes.
 
 ---
 

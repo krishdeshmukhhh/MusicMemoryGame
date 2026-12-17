@@ -1,10 +1,17 @@
 import { NextResponse } from 'next/server';
 import { getSupabase } from '@/lib/supabase';
+import { clientKey, createRateLimiter } from '@/lib/rate-limit';
 import { sanitizeDeviceId, sanitizeInitials, validatePitchSubmission } from '@/lib/validate';
+
+// One daily per player per day; a few retries for flaky networks is plenty.
+const allow = createRateLimiter({ limit: 10, windowMs: 60_000 });
 
 // Daily leaderboard submission. The score is recomputed server-side from the
 // submitted notes, so the leaderboard cannot be spoofed with a forged total.
 export async function POST(request: Request) {
+  if (!allow(clientKey(request))) {
+    return NextResponse.json({ error: 'Too many submissions. Wait a minute.' }, { status: 429 });
+  }
   let body: Record<string, unknown>;
   try {
     body = await request.json();

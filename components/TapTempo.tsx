@@ -3,13 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { track } from '@vercel/analytics';
 import { noteLengthsMs, tapTempoReset, tempoFromTaps, tempoMarking } from '@/lib/bpm';
+import { ClickScheduler } from '@/lib/metronome';
 
 const TEMPO_MIN = 20;
 const TEMPO_MAX = 300;
 const clampTempo = (n: number) => Math.max(TEMPO_MIN, Math.min(TEMPO_MAX, Math.round(n)));
 
-// Tap tempo + metronome for /tools/tap-tempo. Same Web Audio click and lookahead scheduler as
-// hooks/useBpmGame.ts, kept separate so the tool page doesn't pull in the game.
+// Tap tempo + metronome for /tools/tap-tempo. Uses the shared ClickScheduler (lib/metronome.ts).
 export default function TapTempo() {
   const [taps, setTaps] = useState<number[]>([]);
   const [tempo, setTempo] = useState(120);
@@ -18,9 +18,7 @@ export default function TapTempo() {
 
   const tapsRef     = useRef<number[]>([]);
   const tempoRef    = useRef(120);
-  const ctxRef      = useRef<AudioContext | null>(null);
-  const timerRef    = useRef<ReturnType<typeof setInterval> | null>(null);
-  const nextBeatRef = useRef(0);
+  const clicksRef   = useRef<ClickScheduler | null>(null);
   const trackedRef  = useRef(false);
 
   useEffect(() => { tempoRef.current = tempo; }, [tempo]);
@@ -47,32 +45,13 @@ export default function TapTempo() {
   };
 
   const stop = useCallback(() => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    timerRef.current = null;
+    clicksRef.current?.stop();
     setPlaying(false);
   }, []);
 
-  const start = async () => {
-    const ctx = ctxRef.current ?? new AudioContext();
-    ctxRef.current = ctx;
-    await ctx.resume();
-    nextBeatRef.current = ctx.currentTime + 0.05;
-    timerRef.current = setInterval(() => {
-      while (nextBeatRef.current < ctx.currentTime + 0.15) {
-        const time = nextBeatRef.current;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.frequency.value = 1000;
-        gain.gain.setValueAtTime(1, time);
-        gain.gain.exponentialRampToValueAtTime(0.001, time + 0.05);
-        osc.start(time);
-        osc.stop(time + 0.05);
-        setTimeout(() => setPulseKey(k => k + 1), Math.max(0, (time - ctx.currentTime) * 1000));
-        nextBeatRef.current += 60 / tempoRef.current;
-      }
-    }, 25);
+  const start = () => {
+    const clicks = (clicksRef.current ??= new ClickScheduler());
+    clicks.start({ getBpm: () => tempoRef.current, onBeat: () => setPulseKey(k => k + 1) });
     setPlaying(true);
   };
 
@@ -90,10 +69,7 @@ export default function TapTempo() {
     return () => window.removeEventListener('keydown', onKey);
   }, [tap]);
 
-  useEffect(() => () => {
-    if (timerRef.current) clearInterval(timerRef.current);
-    ctxRef.current?.close();
-  }, []);
+  useEffect(() => () => clicksRef.current?.close(), []);
 
   return (
     <div className="flex flex-col items-center gap-8 w-full">

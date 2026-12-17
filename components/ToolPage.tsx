@@ -28,6 +28,8 @@ const TOOLS = [
   { href: '/tools/perfect-pitch-test', label: 'Perfect Pitch Test' },
   { href: '/tools/metronome', label: 'Metronome' },
   { href: '/tools/tap-tempo', label: 'Tap Tempo' },
+  { href: '/tools/interval-trainer', label: 'Interval Trainer' },
+  { href: '/tools/tone-generator', label: 'Tone Generator' },
 ];
 
 export default function ToolPage({ name, url, title, intro, description, accent, children, cta, faq, related, relatedTitle }: Props) {

@@ -15,7 +15,7 @@ export const MAX_NOTE_SCORE = 2.5;
 export const MAX_GAME_SCORE = MAX_NOTE_SCORE * NOTES_PER_ROUND * ROUNDS_PER_GAME; // 50
 
 // Mulberry32 PRNG
-function mulberry32(a: number) {
+export function mulberry32(a: number) {
   return function() {
     let t = a += 0x6D2B79F5;
     t = Math.imul(t ^ t >>> 15, t | 1);
